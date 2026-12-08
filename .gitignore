@@ -49,3 +49,17 @@ testem.log
 # System Files
 .DS_Store
 Thumbs.db
+
+# Local sandbox state and real-data exports — never commit.
+# (.env is covered above; these patterns keep a user's actual
+# brokerage/exchange exports and local dev overrides out of the repo.
+/.localdb/
+apps/client/proxy.conf.local.json
+raw-trading-details.csv
+trading.csv
+deposit-withdraw.csv
+dust-collector.csv
+for-cointracker.csv
+for-cointracking.csv
+staking.csv
+pionex_txn_*.zip
