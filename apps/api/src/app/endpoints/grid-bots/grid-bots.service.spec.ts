@@ -508,4 +508,123 @@ describe('GridBotsService', () => {
       expect(prismaService.gridBotTradeFill.findMany).not.toHaveBeenCalled();
     });
   });
+
+  describe('getTrends', () => {
+    it('returns per-bot snapshot deltas and monthly fill aggregates', async () => {
+      prismaService.gridBot.findMany.mockResolvedValue([
+        {
+          id: 'bot-1',
+          name: 'SOL Grid Bot',
+          pair: 'SOLUSDT',
+          snapshots: [
+            {
+              cumulativeGridProfit: 10,
+              date: new Date('2026-01-01T00:00:00.000Z'),
+              equityValue: null,
+              id: 'snapshot-1',
+              totalArbitrages: 40,
+              truePnl: null
+            },
+            {
+              cumulativeGridProfit: 25,
+              date: new Date('2026-01-31T00:00:00.000Z'),
+              equityValue: 1200,
+              id: 'snapshot-2',
+              totalArbitrages: 100,
+              truePnl: -50
+            }
+          ]
+        }
+      ]);
+      prismaService.gridBotTradeFill.findMany.mockResolvedValue([
+        {
+          fee: 0.5,
+          feeAsset: 'USDT',
+          gridBotId: 'bot-1',
+          tradedAt: new Date('2026-01-10T12:00:00.000Z')
+        },
+        {
+          fee: 0.25,
+          feeAsset: 'SOL',
+          gridBotId: 'bot-1',
+          tradedAt: new Date('2026-01-20T12:00:00.000Z')
+        },
+        {
+          fee: 0.5,
+          feeAsset: 'USDT',
+          gridBotId: 'bot-1',
+          tradedAt: new Date('2026-02-02T12:00:00.000Z')
+        }
+      ]);
+
+      const result = await gridBotsService.getTrends({ userId });
+
+      expect(result.bots).toHaveLength(1);
+      expect(result.bots[0].gridBotId).toBe('bot-1');
+      expect(result.bots[0].monthlyFills).toEqual([
+        {
+          fees: [
+            { feeAsset: 'SOL', totalFees: 0.25 },
+            { feeAsset: 'USDT', totalFees: 0.5 }
+          ],
+          fills: 2,
+          month: '2026-01'
+        },
+        {
+          fees: [{ feeAsset: 'USDT', totalFees: 0.5 }],
+          fills: 1,
+          month: '2026-02'
+        }
+      ]);
+      expect(result.bots[0].snapshots).toHaveLength(2);
+      expect(result.bots[0].snapshots[0].periodArbitragesPerDay).toBeNull();
+      expect(result.bots[0].snapshots[1].deltaArbitrages).toBe(60);
+      expect(result.bots[0].snapshots[1].periodArbitragesPerDay).toBe(2);
+      expect(prismaService.gridBot.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId } })
+      );
+      expect(prismaService.gridBotTradeFill.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId } })
+      );
+    });
+
+    it('reports fills without a bot as an unassigned group', async () => {
+      prismaService.gridBot.findMany.mockResolvedValue([]);
+      prismaService.gridBotTradeFill.findMany.mockResolvedValue([
+        {
+          fee: 1,
+          feeAsset: 'USDT',
+          gridBotId: null,
+          tradedAt: new Date('2026-01-10T12:00:00.000Z')
+        }
+      ]);
+
+      const result = await gridBotsService.getTrends({ userId });
+
+      expect(result.bots).toEqual([
+        {
+          gridBotId: null,
+          monthlyFills: [
+            {
+              fees: [{ feeAsset: 'USDT', totalFees: 1 }],
+              fills: 1,
+              month: '2026-01'
+            }
+          ],
+          name: 'Unassigned fills',
+          pair: null,
+          snapshots: []
+        }
+      ]);
+    });
+
+    it('returns no bots and no groups when the user has no data', async () => {
+      prismaService.gridBot.findMany.mockResolvedValue([]);
+      prismaService.gridBotTradeFill.findMany.mockResolvedValue([]);
+
+      const result = await gridBotsService.getTrends({ userId });
+
+      expect(result).toEqual({ bots: [] });
+    });
+  });
 });
