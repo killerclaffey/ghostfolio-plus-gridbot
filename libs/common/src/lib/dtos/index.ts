@@ -14,13 +14,17 @@ import { CreateGridBotDto } from './create-grid-bot.dto';
 import { CreateOrderDto } from './create-order.dto';
 import { CreatePlatformDto } from './create-platform.dto';
 import { CreateTagDto } from './create-tag.dto';
+import { CreateTaxIncomeEventDto } from './create-tax-income-event.dto';
+import { CreateTaxOpeningLotDto } from './create-tax-opening-lot.dto';
 import { CreateUserDto } from './create-user.dto';
 import { CreateWatchlistItemDto } from './create-watchlist-item.dto';
 import { DeleteOwnUserDto } from './delete-own-user.dto';
 import { HoldingDto } from './holding.dto';
 import { MergeAssetProfileDto } from './merge-asset-profile.dto';
 import { ScraperConfigurationDto } from './scraper-configuration.dto';
+import { RecomputeTaxDto, TaxLotElectionDto } from './recompute-tax.dto';
 import { SectorDto } from './sector.dto';
+import { TaxProfileDto } from './tax-profile.dto';
 import { TransferBalanceDto } from './transfer-balance.dto';
 import { UpdateAccessDto } from './update-access.dto';
 import { UpdateAccountDto } from './update-account.dto';
@@ -35,6 +39,7 @@ import { UpdateOwnAccessTokenDto } from './update-own-access-token.dto';
 import { UpdatePlatformDto } from './update-platform.dto';
 import { UpdatePropertyDto } from './update-property.dto';
 import { UpdateTagDto } from './update-tag.dto';
+import { UpdateTaxAccountFlagsDto } from './update-tax-account-flags.dto';
 import { UpdateUserSettingDto } from './update-user-setting.dto';
 
 export {
@@ -54,13 +59,18 @@ export {
   CreateGridBotDto,
   CreateGridBotSnapshotDto,
   CreateTagDto,
+  CreateTaxIncomeEventDto,
+  CreateTaxOpeningLotDto,
   CreateUserDto,
   CreateWatchlistItemDto,
   DeleteOwnUserDto,
   HoldingDto,
   MergeAssetProfileDto,
+  RecomputeTaxDto,
   ScraperConfigurationDto,
   SectorDto,
+  TaxLotElectionDto,
+  TaxProfileDto,
   TransferBalanceDto,
   UpdateAccessDto,
   UpdateAccountDto,
@@ -75,5 +85,6 @@ export {
   UpdatePlatformDto,
   UpdatePropertyDto,
   UpdateTagDto,
+  UpdateTaxAccountFlagsDto,
   UpdateUserSettingDto
 };

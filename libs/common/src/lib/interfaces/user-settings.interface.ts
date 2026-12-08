@@ -1,3 +1,4 @@
+import type { TaxProfile } from '@ghostfolio/common/interfaces/tax-profile.interface';
 import { XRayRulesSettings } from '@ghostfolio/common/interfaces/x-ray-rules-settings.interface';
 import {
   ColorScheme,
@@ -31,6 +32,7 @@ export interface UserSettings {
   retirementDate?: string;
   safeWithdrawalRate?: number;
   savingsRate?: number;
+  taxProfile?: TaxProfile;
   viewMode?: ViewMode;
   xRayRules?: XRayRulesSettings;
 }

@@ -8,6 +8,7 @@ import type {
 import { PerformanceCalculationType } from '@ghostfolio/common/types/performance-calculation-type.type';
 import { IsCurrencyCode } from '@ghostfolio/common/validators/is-currency-code';
 
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -15,9 +16,12 @@ import {
   IsIn,
   IsNumber,
   IsOptional,
-  IsString
+  IsString,
+  ValidateNested
 } from 'class-validator';
 import { eachYearOfInterval, format } from 'date-fns';
+
+import { TaxProfileDto } from './tax-profile.dto';
 
 export class UpdateUserSettingDto {
   @IsNumber()
@@ -128,6 +132,11 @@ export class UpdateUserSettingDto {
   @IsNumber()
   @IsOptional()
   savingsRate?: number;
+
+  @IsOptional()
+  @Type(() => TaxProfileDto)
+  @ValidateNested()
+  taxProfile?: TaxProfileDto;
 
   @IsIn(['DEFAULT', 'ZEN'] as ViewMode[])
   @IsOptional()
