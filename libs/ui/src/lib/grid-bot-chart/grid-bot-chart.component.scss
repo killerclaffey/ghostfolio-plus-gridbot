@@ -1,0 +1,13 @@
+:host {
+  display: block;
+}
+
+.grid-bot-chart {
+  height: 320px;
+  position: relative;
+
+  &.grid-bot-chart-rsi {
+    height: 110px;
+    margin-top: 0.5rem;
+  }
+}

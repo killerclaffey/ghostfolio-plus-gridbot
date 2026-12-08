@@ -168,6 +168,11 @@ export const internalRoutes = {
     },
     title: $localize`Overview`
   },
+  gridBots: {
+    path: 'grid-bots',
+    routerLink: ['/grid-bots'],
+    title: $localize`Grid Bots`
+  },
   i18n: {
     excludeFromAssistant: true,
     path: 'i18n',
