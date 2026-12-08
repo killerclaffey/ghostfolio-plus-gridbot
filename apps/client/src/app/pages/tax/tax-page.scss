@@ -154,4 +154,19 @@
   .election-row {
     margin: 0.25rem 0;
   }
+
+  .year-select {
+    min-width: 9rem;
+  }
+
+  .report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1rem 0;
+
+    button {
+      min-height: 44px;
+    }
+  }
 }

@@ -1,7 +1,18 @@
 <div class="container tax-page">
   <div class="page-header">
-    <h1 i18n>Tax — Planning Estimate (US)</h1>
+    <h1 i18n>Tax (US) — Estimate &amp; Return-Prep Reports</h1>
     <div class="page-actions">
+      <mat-form-field appearance="outline" class="year-select">
+        <mat-label>Tax year</mat-label>
+        <mat-select
+          [value]="year()"
+          (selectionChange)="onYearChange($event.value)"
+        >
+          @for (option of yearOptions; track option) {
+            <mat-option [value]="option">{{ option }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
       <button mat-stroked-button type="button" (click)="showSetup.set(!showSetup())">
         Tax setup
       </button>
@@ -37,8 +48,18 @@
   }
 
   @if (isLoading()) {
-    <p i18n>Loading tax estimate…</p>
-  } @else if (summary(); as summary) {
+    <p i18n>Loading tax data…</p>
+  } @else {
+    @if (estimateUnavailable()) {
+      <p class="notice" role="status">
+        ⚠ Planning estimate unavailable for {{ year() }}: no tax rules
+        tables are configured for this year yet, so no rates are applied
+        — rather than borrowing another year's. The return-prep reports
+        below are still exact: they need no rate tables.
+      </p>
+    }
+
+    @if (summary(); as summary) {
     @if (needsSetup()) {
       <p class="notice" role="status">
         ⚠ Setup incomplete:
@@ -422,5 +443,225 @@
         </table>
       }
     </section>
+    }
+
+    @if (form8949Report(); as report) {
+      <section aria-label="Return-prep reports" class="card">
+        <h2 i18n>Return-prep reports — Form 8949 style ({{ year() }})</h2>
+        <p class="small">
+          One row per lot fragment: a sale that consumed lots of
+          different ages appears once per lot, in that lot's own
+          category — exactly as it would be transcribed onto Form 8949.
+          Adjustment code <strong>W</strong> marks a wash-sale
+          disallowance.
+          @if (report.rulesVersion) {
+            <span>Rules: {{ report.rulesVersion }}.</span>
+          }
+        </p>
+        @if (!report.rulesAvailable) {
+          <p class="notice" role="status">
+            ⚠ No rules tables for {{ year() }}: the Schedule D gain/loss
+            lines below are exact, but the $3,000 loss-limit application
+            and the carryforward out are shown as unavailable instead of
+            being computed with another year's tables.
+          </p>
+        }
+
+        @if (visibleCategories().length === 0) {
+          <p>No dispositions recorded for {{ year() }}.</p>
+        }
+        @for (group of visibleCategories(); track group.category) {
+          <h3>
+            Category {{ group.category }} — {{ group.description }}
+          </h3>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th>Date acquired</th>
+                <th>Date sold</th>
+                <th class="num">Proceeds</th>
+                <th class="num">Cost basis</th>
+                <th>Adjustment</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of group.rows; track $index) {
+                <tr>
+                  <td>
+                    {{ row.description }}
+                    @if (row.coverageAssumed) {
+                      <span class="badge">◐ COVERAGE ASSUMED</span>
+                      <span class="small">
+                        no 1099 basis information on file — placed in
+                        category {{ row.category }} by default
+                      </span>
+                    }
+                  </td>
+                  <td>{{ formatDate(row.dateAcquired) }}</td>
+                  <td>{{ formatDate(row.dateSold) }}</td>
+                  <td class="num">{{ formatMoney(row.proceeds) }}</td>
+                  <td class="num">{{ formatMoney(row.basis) }}</td>
+                  <td>
+                    @if (row.adjustmentCodes) {
+                      <span class="badge">{{ row.adjustmentCodes }}</span>
+                      {{ formatMoney(row.adjustmentAmount) }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>{{ formatSigned(row.gainLoss) }}</td>
+                </tr>
+              }
+              <tr class="total-row">
+                <td colspan="3">Total — Category {{ group.category }}</td>
+                <td class="num">{{ formatMoney(group.totals.proceeds) }}</td>
+                <td class="num">{{ formatMoney(group.totals.basis) }}</td>
+                <td>{{ formatMoney(group.totals.adjustmentAmount) }}</td>
+                <td>{{ formatSigned(group.totals.gainLoss) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        }
+
+        <h3 i18n>Schedule D summary</h3>
+        <table class="data-table">
+          <tbody>
+            <tr>
+              <td>Short-term total from categories A–C</td>
+              <td class="num">{{ formatMoney(report.scheduleD.shortTermFromForms) }}</td>
+            </tr>
+            <tr>
+              <td>
+                Short-term capital loss carryover in (line 6)
+                @if (report.scheduleD.carryforwardIn.shortTermLoss > 0) {
+                  <span class="small">— carried from {{ year() - 1 }}</span>
+                }
+              </td>
+              <td class="num">
+                {{ formatMoney(-report.scheduleD.carryforwardIn.shortTermLoss) }}
+              </td>
+            </tr>
+            <tr class="total-row">
+              <td>Net short-term capital gain / loss (line 7)</td>
+              <td class="num">{{ formatSigned(report.scheduleD.netShortTerm) }}</td>
+            </tr>
+            <tr>
+              <td>Long-term total from categories D–F</td>
+              <td class="num">{{ formatMoney(report.scheduleD.longTermFromForms) }}</td>
+            </tr>
+            <tr>
+              <td>
+                Long-term capital loss carryover in (line 14)
+                @if (report.scheduleD.carryforwardIn.longTermLoss > 0) {
+                  <span class="small">— carried from {{ year() - 1 }}</span>
+                }
+              </td>
+              <td class="num">
+                {{ formatMoney(-report.scheduleD.carryforwardIn.longTermLoss) }}
+              </td>
+            </tr>
+            <tr class="total-row">
+              <td>Net long-term capital gain / loss (line 15)</td>
+              <td class="num">{{ formatSigned(report.scheduleD.netLongTerm) }}</td>
+            </tr>
+            <tr class="total-row">
+              <td>Net capital gain / loss (line 16)</td>
+              <td class="num">{{ formatSigned(report.scheduleD.netCapitalGainLoss) }}</td>
+            </tr>
+            @if (report.scheduleD.rulesAvailable) {
+              <tr>
+                <td>Capital loss deducted this year (line 21, $3,000 limit)</td>
+                <td class="num">
+                  {{ formatMoney(report.scheduleD.lossDeductedThisYear) }}
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Carryforward to {{ year() + 1 }}</strong> —
+                  short-term
+                  {{ formatMoney(report.scheduleD.carryforwardOut?.shortTermLoss) }},
+                  long-term
+                  {{ formatMoney(report.scheduleD.carryforwardOut?.longTermLoss) }}
+                </td>
+                <td class="num">
+                  {{ formatMoney((report.scheduleD.carryforwardOut?.shortTermLoss ?? 0) + (report.scheduleD.carryforwardOut?.longTermLoss ?? 0)) }}
+                </td>
+              </tr>
+            } @else {
+              <tr>
+                <td colspan="2">
+                  Loss-limit application and carryforward to
+                  {{ year() + 1 }}: <strong>unavailable</strong> — no
+                  rules tables configured for {{ year() }}.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+
+        <div class="report-actions">
+          <button mat-stroked-button type="button" (click)="onDownload8949()">
+            ⬇ Download Form 8949 CSV ({{ year() }})
+          </button>
+          <button mat-stroked-button type="button" (click)="onDownloadIncome()">
+            ⬇ Download income events CSV ({{ year() }})
+          </button>
+        </div>
+
+        @if (incomeReport(); as income) {
+          <h3 i18n>Income events ({{ year() }})</h3>
+          <p class="small">
+            Staking {{ formatMoney(income.totals.staking) }} · Airdrop
+            {{ formatMoney(income.totals.airdrop) }} · Mining
+            {{ formatMoney(income.totals.mining) }} · Dividends
+            {{ formatMoney(income.totals.dividends) }} · Interest
+            {{ formatMoney(income.totals.interest) }}
+            @if (income.unpricedEventCount > 0) {
+              <span>
+                · ⚠ {{ income.unpricedEventCount }} receipt(s) unpriced —
+                listed in the CSV, excluded from totals, never
+                zero-filled
+              </span>
+            }
+          </p>
+          @if (income.events.length === 0) {
+            <p>No income events recorded for {{ year() }}.</p>
+          } @else {
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Kind</th>
+                  <th>Asset</th>
+                  <th class="num">Quantity</th>
+                  <th class="num">FMV per unit</th>
+                  <th class="num">FMV total</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (event of income.events; track $index) {
+                  <tr>
+                    <td>{{ formatDate(event.occurredAt) }}</td>
+                    <td>{{ event.kind }}</td>
+                    <td>{{ event.assetKey }}</td>
+                    <td class="num">{{ event.quantity }}</td>
+                    <td class="num">{{ formatMoney(event.fmvPerUnit) }}</td>
+                    <td class="num">
+                      @if (event.fmvTotal !== null) {
+                        {{ formatMoney(event.fmvTotal) }}
+                      } @else {
+                        — unpriced
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </section>
+    }
   }
 </div>
