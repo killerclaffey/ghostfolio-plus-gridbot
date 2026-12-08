@@ -1,0 +1,12 @@
+<div class="grid-bot-chart" role="img" [attr.aria-label]="priceChartAriaLabel">
+  <canvas #priceChartCanvas></canvas>
+</div>
+@if (showRsi) {
+  <div
+    class="grid-bot-chart grid-bot-chart-rsi"
+    role="img"
+    [attr.aria-label]="rsiChartAriaLabel"
+  >
+    <canvas #rsiChartCanvas></canvas>
+  </div>
+}

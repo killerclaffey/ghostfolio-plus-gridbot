@@ -1,0 +1,57 @@
+:host {
+  display: block;
+  font-size: 1rem; // 16px body text
+
+  .page-header {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+
+    button {
+      min-height: 44px;
+    }
+  }
+
+  .empty-state {
+    border: 2px dashed rgba(128, 128, 128, 0.6);
+    border-radius: 0.5rem;
+    padding: 1rem;
+  }
+
+  .kpi-strip {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    margin-bottom: 1.5rem;
+
+    .kpi-card {
+      border: 1px solid rgba(128, 128, 128, 0.45);
+      border-radius: 0.5rem;
+      padding: 0.75rem 1rem;
+
+      .kpi-label {
+        font-size: 0.8125rem; // 13px floor
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+      }
+
+      .kpi-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        margin: 0.25rem 0;
+      }
+
+      .kpi-sub {
+        font-size: 0.8125rem;
+      }
+    }
+  }
+
+  .bot-cards {
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: 1fr;
+  }
+}

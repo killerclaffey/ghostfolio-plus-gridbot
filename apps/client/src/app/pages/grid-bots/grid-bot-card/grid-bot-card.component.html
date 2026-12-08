@@ -1,0 +1,232 @@
+<mat-card>
+  <mat-card-header>
+    <mat-card-title>
+      <span class="bot-name">{{ gridBot.name }}</span>
+      @if (gridBot.status) {
+        <span class="status-badge">{{ gridBot.status }}</span>
+      }
+    </mat-card-title>
+    <mat-card-subtitle>
+      {{ gridBot.pair }} · <span i18n>started</span>
+      {{ gridBot.startedAt | date: 'mediumDate' }} ·
+      {{ daysActive() | number: '1.0-1' }} <span i18n>days active</span>
+    </mat-card-subtitle>
+  </mat-card-header>
+  <mat-card-content>
+    <div class="price-row">
+      @if (currentPrice()) {
+        <span class="current-price">{{ formatPrice(currentPrice()!) }}</span>
+        <span
+          class="change"
+          [class.negative]="changePercent7d() < 0"
+          [class.positive]="changePercent7d() >= 0"
+        >
+          {{ changePercent7d() >= 0 ? '▲' : '▼' }}
+          {{ changePercent7d() | number: '1.2-2' }}% <span i18n>(7d)</span>
+        </span>
+      } @else if (isLoadingCandles()) {
+        <span i18n>Loading market data…</span>
+      } @else {
+        <span i18n>Market data unavailable</span>
+      }
+      <button
+        class="refresh-button"
+        i18n
+        mat-stroked-button
+        type="button"
+        (click)="onRefresh()"
+      >
+        Refresh
+      </button>
+    </div>
+
+    <div class="pills">
+      <span class="pill">
+        <span i18n>Range</span>: {{ formatPrice(gridBot.lowerPrice) }} –
+        {{ formatPrice(gridBot.upperPrice) }}
+      </span>
+      <span class="pill">
+        {{ gridBot.gridCount }} <span i18n>geometric grids</span>
+      </span>
+      <span class="pill">
+        <span i18n>Net</span> ~{{ netStepPercent() | number: '1.2-2' }}%/<span
+          i18n
+          >grid</span
+        >
+      </span>
+      @if (gridBot.watchTriggerDown) {
+        <span class="pill">
+          <span i18n>Watch down</span>:
+          {{ formatPrice(gridBot.watchTriggerDown) }}
+        </span>
+      }
+      @if (currentPrice()) {
+        <span class="pill">
+          <span i18n>Range position</span>
+          {{ rangePositionPercent() | number: '1.1-1' }}%
+        </span>
+        <span class="pill">
+          <span i18n>Down buffer</span>
+          {{ downBufferPercent() | number: '1.1-1' }}%
+        </span>
+        <span class="pill">
+          <span i18n>ATR(14)</span> {{ formatPrice(atr()) }} ({{
+            atrPercent() | number: '1.2-2'
+          }}%)
+        </span>
+        <span class="pill"><span i18n>RSI(14)</span> {{ rsi() | number: '1.0-0' }}</span>
+      }
+    </div>
+
+    <div class="money-row">
+      <span>
+        <span i18n>Cash invested</span>:
+        <strong>{{ formatMoney(gridBot.cashInvested) }}</strong>
+      </span>
+      <span>
+        <span i18n>Reinvested profit</span>:
+        <strong>{{ formatMoney(gridBot.reinvestedProfit) }}</strong>
+      </span>
+      <span>
+        <span i18n>Profit released</span>:
+        <strong>{{ formatMoney(gridBot.profitReleased) }}</strong>
+      </span>
+      <span>
+        <span i18n>Release profit</span>:
+        <strong>{{ gridBot.releaseProfit ? 'On' : 'Off' }}</strong>
+      </span>
+    </div>
+
+    @if (gridBot.latestSnapshot) {
+      <div class="snapshot-row">
+        <span>
+          <span i18n>Cumulative grid profit</span>:
+          <strong>{{
+            formatMoney(gridBot.latestSnapshot.cumulativeGridProfit)
+          }}</strong>
+        </span>
+        <span>
+          <span i18n>Arbitrages</span>:
+          <strong>{{ gridBot.latestSnapshot.totalArbitrages }}</strong>
+        </span>
+        @if (lifetimeArbitragesPerDay() !== null) {
+          <span>
+            <span i18n>Lifetime average</span>:
+            <strong
+              >{{ lifetimeArbitragesPerDay() | number: '1.2-2' }}
+              <span i18n>tx/day</span></strong
+            >
+          </span>
+        }
+        <span>
+          <span i18n>Last check-in</span>:
+          {{ gridBot.latestSnapshot.date | date: 'mediumDate' }}
+        </span>
+      </div>
+    }
+
+    <div class="toggles">
+      <mat-checkbox
+        [checked]="showGrids()"
+        (change)="showGrids.set($event.checked)"
+      >
+        <span i18n>Grids &amp; zones</span>
+      </mat-checkbox>
+      <mat-checkbox
+        [checked]="showEma20()"
+        (change)="showEma20.set($event.checked)"
+      >
+        <span i18n>EMA 20</span>
+      </mat-checkbox>
+      <mat-checkbox
+        [checked]="showEma50()"
+        (change)="showEma50.set($event.checked)"
+      >
+        <span i18n>EMA 50</span>
+      </mat-checkbox>
+      <mat-checkbox
+        [checked]="showBollinger()"
+        (change)="showBollinger.set($event.checked)"
+      >
+        <span i18n>Bollinger</span>
+      </mat-checkbox>
+      <mat-checkbox
+        [checked]="showRsi()"
+        (change)="showRsi.set($event.checked)"
+      >
+        <span i18n>RSI</span>
+      </mat-checkbox>
+    </div>
+
+    @if (hasCandleError()) {
+      <p class="error-state" role="alert">
+        <span i18n>
+          Live prices could not be loaded. The grid configuration below is
+          still exact; no estimated prices are shown.
+        </span>
+      </p>
+    } @else if (candles().length > 0) {
+      <gf-grid-bot-chart
+        [candles]="candles()"
+        [gridCount]="gridBot.gridCount"
+        [lowerPrice]="gridBot.lowerPrice"
+        [showBollinger]="showBollinger()"
+        [showEma20]="showEma20()"
+        [showEma50]="showEma50()"
+        [showGrids]="showGrids()"
+        [showRsi]="showRsi()"
+        [upperPrice]="gridBot.upperPrice"
+        [watchTriggerDown]="gridBot.watchTriggerDown"
+      />
+    }
+
+    <div class="levels">
+      <button mat-stroked-button type="button" (click)="onToggleLevels()">
+        <span i18n>Geometric grid levels &amp; math audit</span> ({{
+          gridLevels().length
+        }}
+        <span i18n>lines</span>) — {{ showLevels() ? '▲' : '▼' }}
+      </button>
+      @if (showLevels()) {
+        <table class="levels-table">
+          <thead>
+            <tr>
+              <th i18n>Level</th>
+              <th i18n>Price</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (level of gridLevels(); track $index) {
+              <tr>
+                <td>{{ $index }}</td>
+                <td>{{ formatPrice(level) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="levels-note">
+          <span i18n>Gross step</span> {{ grossStepPercent() | number: '1.2-2' }}%
+          · <span i18n>Net step after fees</span>
+          {{ netStepPercent() | number: '1.2-2' }}% ·
+          <span i18n>Fee hurdle</span>
+          {{ gridBot.feePerSidePct * 2 | number: '1.1-1' }}%
+          <span i18n>round-trip</span>
+        </p>
+      }
+    </div>
+  </mat-card-content>
+  <mat-card-actions>
+    <button i18n mat-stroked-button type="button" (click)="onEdit()">
+      Edit
+    </button>
+    <button
+      color="warn"
+      i18n
+      mat-stroked-button
+      type="button"
+      (click)="onDelete()"
+    >
+      Delete
+    </button>
+  </mat-card-actions>
+</mat-card>

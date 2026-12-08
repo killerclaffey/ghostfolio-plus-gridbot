@@ -1,0 +1,126 @@
+:host {
+  display: block;
+  font-size: 1rem; // 16px body text
+
+  .bot-name {
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+
+  .status-badge {
+    border: 2px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.8125rem; // 13px floor
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin-left: 0.5rem;
+    padding: 0.125rem 0.625rem;
+    vertical-align: middle;
+  }
+
+  .price-row {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0.75rem 0;
+
+    .current-price {
+      font-size: 1.75rem;
+      font-weight: 700;
+    }
+
+    .change {
+      font-weight: 600;
+
+      &.negative {
+        color: #b23a1d;
+      }
+
+      &.positive {
+        color: #0b6e2f;
+      }
+    }
+
+    .refresh-button {
+      margin-left: auto;
+      min-height: 44px;
+    }
+  }
+
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+
+    .pill {
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      font-size: 0.8125rem;
+      padding: 0.25rem 0.625rem;
+    }
+  }
+
+  .money-row,
+  .snapshot-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-bottom: 0.5rem;
+
+    mat-checkbox {
+      min-height: 44px;
+    }
+  }
+
+  .error-state {
+    border: 2px dashed currentColor;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    padding: 0.75rem;
+  }
+
+  .levels {
+    margin-top: 0.75rem;
+
+    > button {
+      min-height: 44px;
+    }
+
+    .levels-table {
+      border-collapse: collapse;
+      margin-top: 0.5rem;
+      width: 100%;
+
+      td,
+      th {
+        border-bottom: 1px solid rgba(128, 128, 128, 0.4);
+        font-size: 0.8125rem;
+        padding: 0.25rem 0.5rem;
+        text-align: left;
+      }
+    }
+
+    .levels-note {
+      font-size: 0.8125rem;
+      margin-top: 0.5rem;
+    }
+  }
+
+  mat-card-actions {
+    gap: 0.5rem;
+
+    button {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+}

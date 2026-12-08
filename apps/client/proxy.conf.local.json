@@ -1,0 +1,14 @@
+{
+  "/admin/queues": {
+    "target": "http://127.0.0.1:3333",
+    "secure": false
+  },
+  "/api": {
+    "target": "http://127.0.0.1:3333",
+    "secure": false
+  },
+  "/assets": {
+    "target": "http://127.0.0.1:3333",
+    "secure": false
+  }
+}

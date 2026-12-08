@@ -1,0 +1,107 @@
+<div class="container">
+  <div class="page-header">
+    <h1 i18n>Grid Bots</h1>
+    <button
+      color="primary"
+      i18n
+      mat-flat-button
+      type="button"
+      (click)="onAddGridBot()"
+    >
+      Add grid bot
+    </button>
+  </div>
+
+  @if (isLoading()) {
+    <p i18n>Loading grid bots…</p>
+  } @else if (gridBots().length === 0) {
+    <p class="empty-state" i18n>
+      No grid bots yet. Add your first bot to track its grid, profit and
+      check-ins here.
+    </p>
+  } @else {
+    @if (summary(); as summary) {
+      <section aria-label="Key figures" class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label" i18n>Combined Grid Profit</div>
+          @if (summary.combinedGridProfit !== null) {
+            <div class="kpi-value">
+              {{ formatMoney(summary.combinedGridProfit) }}
+            </div>
+            <div class="kpi-sub">
+              @for (bot of summary.bots; track bot.gridBotId) {
+                @if (bot.cumulativeGridProfit !== null) {
+                  <span>
+                    {{ bot.pair }}
+                    {{ formatMoney(bot.cumulativeGridProfit) }}
+                  </span>
+                }
+              }
+            </div>
+          } @else {
+            <div class="kpi-value" i18n>No check-ins yet</div>
+            <div class="kpi-sub" i18n>
+              Log a monthly check-in to track grid profit over time.
+            </div>
+          }
+        </div>
+
+        @for (bot of summary.bots; track bot.gridBotId) {
+          <div class="kpi-card">
+            <div class="kpi-label">{{ bot.name }} · <span i18n>Velocity</span></div>
+            @if (bot.totalArbitrages !== null) {
+              <div class="kpi-value">{{ bot.totalArbitrages }} <span i18n>tx</span></div>
+              <div class="kpi-sub">
+                {{ bot.lifetimeArbitragesPerDay | number: '1.2-2' }}
+                <span i18n>tx/day (lifetime average)</span> ·
+                <span i18n>Net</span> ~{{ bot.netStepPercent | number: '1.2-2' }}%/<span
+                  i18n
+                  >grid</span
+                >
+              </div>
+            } @else {
+              <div class="kpi-value" i18n>No check-ins yet</div>
+              <div class="kpi-sub">
+                <span i18n>Net</span> ~{{ bot.netStepPercent | number: '1.2-2' }}%/<span
+                  i18n
+                  >grid</span
+                >
+              </div>
+            }
+          </div>
+        }
+
+        <div class="kpi-card">
+          <div class="kpi-label" i18n>Imported Pionex Fills</div>
+          <div class="kpi-value">{{ summary.totalFills }}</div>
+          <div class="kpi-sub">
+            <span i18n>Fees paid</span>: {{ formatMoney(summary.totalFeesPaid) }}
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label" i18n>Your Money In</div>
+          <div class="kpi-value">
+            {{ formatMoney(summary.totalCashInvested) }}
+          </div>
+          <div class="kpi-sub">
+            <span i18n>Reinvested profit</span>:
+            {{ formatMoney(summary.totalReinvestedProfit) }} ·
+            <span i18n>Released</span>:
+            {{ formatMoney(summary.totalProfitReleased) }}
+          </div>
+        </div>
+      </section>
+    }
+
+    <section class="bot-cards">
+      @for (gridBot of gridBots(); track gridBot.id) {
+        <gf-grid-bot-card
+          [gridBot]="gridBot"
+          (deleted)="onDeleteGridBot(gridBot)"
+          (edited)="onEditGridBot(gridBot)"
+        />
+      }
+    </section>
+  }
+</div>
