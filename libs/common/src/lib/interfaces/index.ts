@@ -123,7 +123,24 @@ import type { PublicPortfolioResponse } from './responses/public-portfolio-respo
 import type { QuotesResponse } from './responses/quotes-response.interface';
 import type { RedeemCouponResponse } from './responses/redeem-coupon-response.interface';
 import type { SymbolResponse } from './responses/symbol-response.interface';
+import type {
+  TaxAccountFlagItem,
+  TaxDispositionFragmentView,
+  TaxDispositionsResponse,
+  TaxDispositionView,
+  TaxLotsResponse,
+  TaxLotView,
+  TaxRecomputeResponse,
+  TaxSummaryResponse,
+  TaxWashSalesResponse,
+  TaxWashSaleView
+} from './responses/tax-responses.interface';
 import type { WatchlistResponse } from './responses/watchlist-response.interface';
+import type {
+  TaxCostBasisMethod,
+  TaxFilingStatus,
+  TaxProfile
+} from './tax-profile.interface';
 import type { RuleSettings } from './rule-settings.interface';
 import type { ScraperConfiguration } from './scraper-configuration.interface';
 import type {
@@ -271,6 +288,19 @@ export {
   User,
   UserItem,
   UserSettings,
+  TaxAccountFlagItem,
+  TaxCostBasisMethod,
+  TaxDispositionFragmentView,
+  TaxDispositionsResponse,
+  TaxDispositionView,
+  TaxFilingStatus,
+  TaxLotsResponse,
+  TaxLotView,
+  TaxProfile,
+  TaxRecomputeResponse,
+  TaxSummaryResponse,
+  TaxWashSalesResponse,
+  TaxWashSaleView,
   WatchlistResponse,
   XRayRulesSettings
 };
