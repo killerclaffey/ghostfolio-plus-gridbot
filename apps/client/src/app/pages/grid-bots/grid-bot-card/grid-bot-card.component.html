@@ -136,19 +136,19 @@
         [checked]="showEma20()"
         (change)="showEma20.set($event.checked)"
       >
-        <span i18n>EMA 20</span>
+        <span i18n>EMA 20 (dashed line)</span>
       </mat-checkbox>
       <mat-checkbox
         [checked]="showEma50()"
         (change)="showEma50.set($event.checked)"
       >
-        <span i18n>EMA 50</span>
+        <span i18n>EMA 50 (dotted line)</span>
       </mat-checkbox>
       <mat-checkbox
         [checked]="showBollinger()"
         (change)="showBollinger.set($event.checked)"
       >
-        <span i18n>Bollinger</span>
+        <span i18n>Bollinger (dotted band)</span>
       </mat-checkbox>
       <mat-checkbox
         [checked]="showRsi()"
@@ -182,10 +182,13 @@
 
     <div class="levels">
       <button mat-stroked-button type="button" (click)="onToggleLevels()">
-        <span i18n>Geometric grid levels &amp; math audit</span> ({{
-          gridLevels().length
-        }}
-        <span i18n>lines</span>) — {{ showLevels() ? '▲' : '▼' }}
+        <span i18n
+          >Geometric grid levels &amp; math audit ({{
+            gridLevels().length
+          }}
+          lines)</span
+        >
+        — {{ showLevels() ? '▲' : '▼' }}
       </button>
       @if (showLevels()) {
         <table class="levels-table">
