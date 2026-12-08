@@ -1,0 +1,115 @@
+<form
+  class="d-flex flex-column h-100"
+  [formGroup]="snapshotForm"
+  (ngSubmit)="onSubmit()"
+>
+  @if (data.snapshot) {
+    <h1 i18n mat-dialog-title>Update check-in</h1>
+  } @else {
+    <h1 i18n mat-dialog-title>Log check-in</h1>
+  }
+  <div class="flex-grow-1 py-3" mat-dialog-content>
+    <div>
+      <mat-form-field appearance="outline" class="w-100">
+        <mat-label i18n>Date</mat-label>
+        <input
+          formControlName="date"
+          matInput
+          [matDatepicker]="datePicker"
+          (keydown.enter)="$event.stopPropagation()"
+        />
+        <mat-datepicker-toggle
+          matIconSuffix
+          [for]="datePicker"
+        ></mat-datepicker-toggle>
+        <mat-datepicker #datePicker></mat-datepicker>
+      </mat-form-field>
+    </div>
+
+    <div formArrayName="bots">
+      @for (
+        botGroup of botsFormArray.controls;
+        track $index;
+        let index = $index
+      ) {
+        <fieldset class="bot-section" [formGroupName]="index">
+          <legend>
+            @if (data.snapshot) {
+              {{ data.gridBot?.name }}
+            } @else {
+              {{ data.gridBots?.[index]?.name }} ·
+              {{ data.gridBots?.[index]?.pair }}
+            }
+          </legend>
+          <div class="d-flex gap-3">
+            <mat-form-field appearance="outline" class="flex-grow-1">
+              <mat-label i18n>Total transactions (arbitrages)</mat-label>
+              <input
+                formControlName="totalArbitrages"
+                matInput
+                type="number"
+                (keydown.enter)="$event.stopPropagation()"
+              />
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="flex-grow-1">
+              <mat-label i18n>Cumulative grid profit</mat-label>
+              <input
+                formControlName="cumulativeGridProfit"
+                matInput
+                type="number"
+                (keydown.enter)="$event.stopPropagation()"
+              />
+            </mat-form-field>
+          </div>
+          <div class="d-flex gap-3">
+            <mat-form-field appearance="outline" class="flex-grow-1">
+              <mat-label i18n>Equity value (optional)</mat-label>
+              <input
+                formControlName="equityValue"
+                matInput
+                type="number"
+                (keydown.enter)="$event.stopPropagation()"
+              />
+            </mat-form-field>
+            <mat-form-field appearance="outline" class="flex-grow-1">
+              <mat-label i18n>True out-of-pocket PnL (optional)</mat-label>
+              <input
+                formControlName="truePnl"
+                matInput
+                type="number"
+                (keydown.enter)="$event.stopPropagation()"
+              />
+            </mat-form-field>
+          </div>
+        </fieldset>
+      }
+    </div>
+
+    <div>
+      <mat-form-field appearance="outline" class="w-100">
+        <mat-label i18n>Notes</mat-label>
+        <input
+          formControlName="notes"
+          matInput
+          (keydown.enter)="$event.stopPropagation()"
+        />
+      </mat-form-field>
+    </div>
+
+    @if (errorMessage(); as errorMessage) {
+      <p class="error-message" role="alert">{{ errorMessage }}</p>
+    }
+  </div>
+  <div mat-dialog-actions>
+    <button i18n mat-button type="button" (click)="onCancel()">Cancel</button>
+    <button
+      color="primary"
+      i18n
+      mat-flat-button
+      type="submit"
+      [disabled]="snapshotForm.invalid"
+    >
+      Save
+    </button>
+  </div>
+</form>

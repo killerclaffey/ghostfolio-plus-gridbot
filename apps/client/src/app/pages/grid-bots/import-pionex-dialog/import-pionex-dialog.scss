@@ -1,0 +1,60 @@
+:host {
+  display: block;
+  font-size: 1rem; // 16px body text
+
+  .file-list {
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 0;
+
+    li {
+      align-items: center;
+      display: flex;
+      justify-content: space-between;
+    }
+  }
+
+  .import-result {
+    margin-top: 1.5rem;
+
+    h2 {
+      font-size: 1.25rem;
+    }
+
+    h3 {
+      font-size: 1rem;
+      margin-top: 1rem;
+    }
+
+    .result-headline {
+      font-size: 1.125rem;
+    }
+  }
+
+  .result-details {
+    display: grid;
+    gap: 0.5rem 1.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+
+    dt {
+      font-size: 0.8125rem; // 13px floor
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    dd {
+      margin: 0;
+
+      .fee-entry + .fee-entry {
+        margin-left: 0.75rem;
+      }
+    }
+  }
+
+  .notice {
+    border: 1px solid currentColor;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+}

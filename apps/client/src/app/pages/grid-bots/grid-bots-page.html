@@ -1,15 +1,37 @@
 <div class="container">
   <div class="page-header">
     <h1 i18n>Grid Bots</h1>
-    <button
-      color="primary"
-      i18n
-      mat-flat-button
-      type="button"
-      (click)="onAddGridBot()"
-    >
-      Add grid bot
-    </button>
+    <div class="page-actions">
+      <button
+        i18n
+        mat-stroked-button
+        type="button"
+        (click)="onImportExportJson()"
+      >
+        Backup JSON
+      </button>
+      <button i18n mat-stroked-button type="button" (click)="onImportPionex()">
+        Import Pionex
+      </button>
+      <button
+        i18n
+        mat-stroked-button
+        type="button"
+        [disabled]="gridBots().length === 0"
+        (click)="onLogCheckIn()"
+      >
+        Log check-in
+      </button>
+      <button
+        color="primary"
+        i18n
+        mat-flat-button
+        type="button"
+        (click)="onAddGridBot()"
+      >
+        Add grid bot
+      </button>
+    </div>
   </div>
 
   @if (isLoading()) {
@@ -48,24 +70,26 @@
 
         @for (bot of summary.bots; track bot.gridBotId) {
           <div class="kpi-card">
-            <div class="kpi-label">{{ bot.name }} · <span i18n>Velocity</span></div>
+            <div class="kpi-label">
+              {{ bot.name }} · <span i18n>Velocity</span>
+            </div>
             @if (bot.totalArbitrages !== null) {
-              <div class="kpi-value">{{ bot.totalArbitrages }} <span i18n>tx</span></div>
+              <div class="kpi-value">
+                {{ bot.totalArbitrages }} <span i18n>tx</span>
+              </div>
               <div class="kpi-sub">
                 {{ bot.lifetimeArbitragesPerDay | number: '1.2-2' }}
                 <span i18n>tx/day (lifetime average)</span> ·
-                <span i18n>Net</span> ~{{ bot.netStepPercent | number: '1.2-2' }}%/<span
-                  i18n
-                  >grid</span
-                >
+                <span i18n>Net</span> ~{{
+                  bot.netStepPercent | number: '1.2-2'
+                }}%/<span i18n>grid</span>
               </div>
             } @else {
               <div class="kpi-value" i18n>No check-ins yet</div>
               <div class="kpi-sub">
-                <span i18n>Net</span> ~{{ bot.netStepPercent | number: '1.2-2' }}%/<span
-                  i18n
-                  >grid</span
-                >
+                <span i18n>Net</span> ~{{
+                  bot.netStepPercent | number: '1.2-2'
+                }}%/<span i18n>grid</span>
               </div>
             }
           </div>
@@ -75,7 +99,18 @@
           <div class="kpi-label" i18n>Imported Pionex Fills</div>
           <div class="kpi-value">{{ summary.totalFills }}</div>
           <div class="kpi-sub">
-            <span i18n>Fees paid</span>: {{ formatMoney(summary.totalFeesPaid) }}
+            @if (summary.totalFills === 0) {
+              <span i18n>
+                No CSV loaded — import a Pionex export to track fees paid.
+              </span>
+            } @else {
+              <span i18n>Fees paid</span>:
+              @for (fee of summary.feesByAsset; track fee.feeAsset) {
+                <span class="fee-entry">
+                  {{ formatFee(fee.totalFees) }} {{ fee.feeAsset ?? '—' }}
+                </span>
+              }
+            }
           </div>
         </div>
 
@@ -101,6 +136,94 @@
           (deleted)="onDeleteGridBot(gridBot)"
           (edited)="onEditGridBot(gridBot)"
         />
+      }
+    </section>
+
+    <section class="snapshot-logs">
+      <h2 i18n>Check-In &amp; Snapshot Log</h2>
+      @for (gridBot of gridBots(); track gridBot.id) {
+        <div class="snapshot-log">
+          <h3>{{ gridBot.name }} · {{ gridBot.pair }}</h3>
+          @if (snapshotsByBotId()[gridBot.id]?.length) {
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th i18n>Date</th>
+                    <th class="numeric" i18n>Days</th>
+                    <th class="numeric" i18n>Arbitrages</th>
+                    <th class="numeric" i18n>Δ Arbitrages</th>
+                    <th class="numeric" i18n>Grid profit</th>
+                    <th class="numeric" i18n>Δ Profit</th>
+                    <th class="numeric" i18n>Tx/day (period)</th>
+                    <th i18n>Notes</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    snapshot of snapshotsByBotId()[gridBot.id];
+                    track snapshot.id
+                  ) {
+                    <tr>
+                      <td>{{ snapshot.date | date: 'yyyy-MM-dd' }}</td>
+                      <td class="numeric">
+                        @if (snapshot.deltaDays !== null) {
+                          {{ snapshot.deltaDays | number: '1.0-1' }}
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="numeric">{{ snapshot.totalArbitrages }}</td>
+                      <td class="numeric">
+                        {{ formatSignedNumber(snapshot.deltaArbitrages) }}
+                      </td>
+                      <td class="numeric">
+                        {{ formatMoney(snapshot.cumulativeGridProfit) }}
+                      </td>
+                      <td class="numeric">
+                        {{ formatSignedMoney(snapshot.deltaGridProfit) }}
+                      </td>
+                      <td class="numeric">
+                        @if (snapshot.periodArbitragesPerDay !== null) {
+                          {{
+                            snapshot.periodArbitragesPerDay | number: '1.2-2'
+                          }}
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td>{{ snapshot.notes ?? '' }}</td>
+                      <td class="actions">
+                        <button
+                          i18n
+                          mat-button
+                          type="button"
+                          (click)="onEditSnapshot({ gridBot, snapshot })"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          i18n
+                          mat-button
+                          type="button"
+                          (click)="onDeleteSnapshot({ gridBot, snapshot })"
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="empty-state" i18n>
+              No check-ins yet for this bot. Use “Log check-in” to record the
+              first snapshot.
+            </p>
+          }
+        </div>
       }
     </section>
   }
