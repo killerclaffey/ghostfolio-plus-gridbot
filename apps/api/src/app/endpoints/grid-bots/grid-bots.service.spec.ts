@@ -1,7 +1,7 @@
 import { PrismaService } from '@ghostfolio/api/services/prisma/prisma.service';
 import { CreateGridBotDto } from '@ghostfolio/common/dtos';
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import { GridBotsService } from './grid-bots.service';
 
@@ -17,7 +17,19 @@ describe('GridBotsService', () => {
       findMany: jest.Mock;
       update: jest.Mock;
     };
-    gridBotTradeFill: { aggregate: jest.Mock };
+    gridBotSnapshot: {
+      create: jest.Mock;
+      delete: jest.Mock;
+      findFirst: jest.Mock;
+      findMany: jest.Mock;
+      update: jest.Mock;
+    };
+    gridBotTradeFill: {
+      aggregate: jest.Mock;
+      count: jest.Mock;
+      findMany: jest.Mock;
+      groupBy: jest.Mock;
+    };
   };
 
   const createData: CreateGridBotDto = {
@@ -38,7 +50,19 @@ describe('GridBotsService', () => {
         findMany: jest.fn(),
         update: jest.fn()
       },
-      gridBotTradeFill: { aggregate: jest.fn() }
+      gridBotSnapshot: {
+        create: jest.fn(),
+        delete: jest.fn(),
+        findFirst: jest.fn(),
+        findMany: jest.fn(),
+        update: jest.fn()
+      },
+      gridBotTradeFill: {
+        aggregate: jest.fn(),
+        count: jest.fn(),
+        findMany: jest.fn(),
+        groupBy: jest.fn().mockResolvedValue([])
+      }
     };
 
     gridBotsService = new GridBotsService(
@@ -83,7 +107,11 @@ describe('GridBotsService', () => {
         {
           id: 'bot-1',
           snapshots: [
-            { cumulativeGridProfit: 12.5, date: new Date(), totalArbitrages: 30 }
+            {
+              cumulativeGridProfit: 12.5,
+              date: new Date(),
+              totalArbitrages: 30
+            }
           ],
           startedAt
         },
@@ -147,6 +175,10 @@ describe('GridBotsService', () => {
         _count: 3,
         _sum: { fee: 1.5 }
       });
+      prismaService.gridBotTradeFill.groupBy.mockResolvedValue([
+        { _sum: { fee: 1.2 }, feeAsset: 'USDT' },
+        { _sum: { fee: 0.3 }, feeAsset: 'SOL' }
+      ]);
 
       const summary = await gridBotsService.getSummary({ userId });
 
@@ -157,6 +189,11 @@ describe('GridBotsService', () => {
       expect(summary.totalReinvestedProfit).toBe(40);
       expect(summary.totalFills).toBe(3);
       expect(summary.totalFeesPaid).toBe(1.5);
+      // Fees stay separated per fee currency, never summed across currencies
+      expect(summary.feesByAsset).toEqual([
+        { feeAsset: 'USDT', totalFees: 1.2 },
+        { feeAsset: 'SOL', totalFees: 0.3 }
+      ]);
       expect(summary.bots[0].lifetimeArbitragesPerDay).toBeCloseTo(2, 0);
       expect(summary.bots[0].netStepPercent).toBeCloseTo(2.177848652379777, 8);
       // No snapshot: values stay null instead of being zero-filled
@@ -238,6 +275,237 @@ describe('GridBotsService', () => {
       expect(prismaService.gridBot.delete).toHaveBeenCalledWith({
         where: { id: 'bot-1' }
       });
+    });
+  });
+
+  describe('snapshots', () => {
+    const snapshotData = {
+      cumulativeGridProfit: 120.5,
+      date: '2026-12-01T00:00:00.000Z',
+      totalArbitrages: 200
+    };
+
+    it('creates a snapshot for a bot of the user', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue({ id: 'bot-1' });
+      prismaService.gridBotSnapshot.findFirst.mockResolvedValue(null);
+      prismaService.gridBotSnapshot.create.mockResolvedValue({
+        id: 'snapshot-1'
+      });
+
+      const result = await gridBotsService.createSnapshot({
+        data: snapshotData,
+        gridBotId: 'bot-1',
+        userId
+      });
+
+      expect(result).toEqual({ id: 'snapshot-1' });
+      expect(prismaService.gridBotSnapshot.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          cumulativeGridProfit: 120.5,
+          date: new Date('2026-12-01T00:00:00.000Z'),
+          gridBotId: 'bot-1',
+          totalArbitrages: 200,
+          userId
+        })
+      });
+    });
+
+    it('normalizes the snapshot date to the UTC day', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue({ id: 'bot-1' });
+      prismaService.gridBotSnapshot.findFirst.mockResolvedValue(null);
+      prismaService.gridBotSnapshot.create.mockResolvedValue({
+        id: 'snapshot-1'
+      });
+
+      await gridBotsService.createSnapshot({
+        data: {
+          ...snapshotData,
+          date: '2026-12-01T13:45:30.000Z'
+        },
+        gridBotId: 'bot-1',
+        userId
+      });
+
+      expect(prismaService.gridBotSnapshot.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          date: new Date('2026-12-01T00:00:00.000Z')
+        })
+      });
+    });
+
+    it('returns null when creating a snapshot for a bot of another user', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue(null);
+
+      const result = await gridBotsService.createSnapshot({
+        data: snapshotData,
+        gridBotId: 'bot-x',
+        userId
+      });
+
+      expect(result).toBeNull();
+      expect(prismaService.gridBotSnapshot.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a second snapshot for the same bot and date', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue({ id: 'bot-1' });
+      prismaService.gridBotSnapshot.findFirst.mockResolvedValue({
+        id: 'snapshot-1'
+      });
+
+      await expect(
+        gridBotsService.createSnapshot({
+          data: snapshotData,
+          gridBotId: 'bot-1',
+          userId
+        })
+      ).rejects.toThrow(ConflictException);
+      expect(prismaService.gridBotSnapshot.create).not.toHaveBeenCalled();
+    });
+
+    it('lists snapshots with period deltas against the prior snapshot', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue({ id: 'bot-1' });
+      prismaService.gridBotSnapshot.findMany.mockResolvedValue([
+        {
+          cumulativeGridProfit: 100,
+          date: new Date('2026-11-01T00:00:00.000Z'),
+          id: 'snapshot-1',
+          totalArbitrages: 50
+        },
+        {
+          cumulativeGridProfit: 160,
+          date: new Date('2026-12-01T00:00:00.000Z'),
+          id: 'snapshot-2',
+          totalArbitrages: 110
+        }
+      ]);
+
+      const snapshots = await gridBotsService.getSnapshots({
+        gridBotId: 'bot-1',
+        userId
+      });
+
+      expect(snapshots[0].deltaArbitrages).toBeNull();
+      expect(snapshots[1].deltaArbitrages).toBe(60);
+      expect(snapshots[1].deltaGridProfit).toBe(60);
+      expect(snapshots[1].deltaDays).toBe(30);
+      expect(snapshots[1].periodArbitragesPerDay).toBe(2);
+    });
+
+    it('updates a snapshot of the user', async () => {
+      prismaService.gridBotSnapshot.findFirst.mockResolvedValue({
+        date: new Date('2026-12-01T00:00:00.000Z'),
+        gridBotId: 'bot-1',
+        id: 'snapshot-1'
+      });
+      prismaService.gridBotSnapshot.update.mockResolvedValue({
+        id: 'snapshot-1',
+        totalArbitrages: 210
+      });
+
+      const result = await gridBotsService.updateSnapshot({
+        data: { totalArbitrages: 210 },
+        snapshotId: 'snapshot-1',
+        userId
+      });
+
+      expect(result.totalArbitrages).toBe(210);
+      expect(prismaService.gridBotSnapshot.update).toHaveBeenCalledWith({
+        data: expect.objectContaining({ totalArbitrages: 210 }),
+        where: { id: 'snapshot-1' }
+      });
+    });
+
+    it('rejects moving a snapshot onto a date that already has one', async () => {
+      prismaService.gridBotSnapshot.findFirst
+        .mockResolvedValueOnce({
+          date: new Date('2026-12-01T00:00:00.000Z'),
+          gridBotId: 'bot-1',
+          id: 'snapshot-1'
+        })
+        .mockResolvedValueOnce({ id: 'snapshot-2' });
+
+      await expect(
+        gridBotsService.updateSnapshot({
+          data: { date: '2026-11-01T00:00:00.000Z' },
+          snapshotId: 'snapshot-1',
+          userId
+        })
+      ).rejects.toThrow(ConflictException);
+      expect(prismaService.gridBotSnapshot.update).not.toHaveBeenCalled();
+    });
+
+    it('returns null when updating a snapshot of another user', async () => {
+      prismaService.gridBotSnapshot.findFirst.mockResolvedValue(null);
+
+      const result = await gridBotsService.updateSnapshot({
+        data: { totalArbitrages: 1 },
+        snapshotId: 'snapshot-x',
+        userId
+      });
+
+      expect(result).toBeNull();
+      expect(prismaService.gridBotSnapshot.update).not.toHaveBeenCalled();
+    });
+
+    it('deletes a snapshot of the user only', async () => {
+      prismaService.gridBotSnapshot.findFirst.mockResolvedValue(null);
+
+      const missing = await gridBotsService.deleteSnapshot({
+        snapshotId: 'snapshot-x',
+        userId
+      });
+
+      expect(missing).toBeNull();
+      expect(prismaService.gridBotSnapshot.delete).not.toHaveBeenCalled();
+
+      prismaService.gridBotSnapshot.findFirst.mockResolvedValue({
+        id: 'snapshot-1'
+      });
+      prismaService.gridBotSnapshot.delete.mockResolvedValue({
+        id: 'snapshot-1'
+      });
+
+      const result = await gridBotsService.deleteSnapshot({
+        snapshotId: 'snapshot-1',
+        userId
+      });
+
+      expect(result).toEqual({ id: 'snapshot-1' });
+    });
+  });
+
+  describe('getFills', () => {
+    it('returns a page of fills and the total for a bot of the user', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue({ id: 'bot-1' });
+      prismaService.gridBotTradeFill.findMany.mockResolvedValue([
+        { id: 'fill-1' }
+      ]);
+      prismaService.gridBotTradeFill.count.mockResolvedValue(21);
+
+      const result = await gridBotsService.getFills({
+        gridBotId: 'bot-1',
+        skip: 20,
+        take: 20,
+        userId
+      });
+
+      expect(result.total).toBe(21);
+      expect(result.fills).toEqual([{ id: 'fill-1' }]);
+      expect(prismaService.gridBotTradeFill.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 20, take: 20 })
+      );
+    });
+
+    it('returns null for a bot of another user', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue(null);
+
+      const result = await gridBotsService.getFills({
+        gridBotId: 'bot-x',
+        userId
+      });
+
+      expect(result).toBeNull();
+      expect(prismaService.gridBotTradeFill.findMany).not.toHaveBeenCalled();
     });
   });
 });

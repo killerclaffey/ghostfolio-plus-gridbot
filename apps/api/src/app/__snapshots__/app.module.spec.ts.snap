@@ -190,6 +190,12 @@ exports[`AppModule should keep the security of each route 1`] = `
     ],
     "interceptors": [],
   },
+  "DELETE /grid-bots/snapshots/:snapshotId": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
   "DELETE /platform/:id": {
     "allowDuringImpersonation": true,
     "guards": [
@@ -650,6 +656,24 @@ exports[`AppModule should keep the security of each route 1`] = `
     "interceptors": [],
   },
   "GET /grid-bots/:id/candles": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /grid-bots/:id/fills": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /grid-bots/:id/snapshots": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /grid-bots/export/json": {
     "guards": [
       "AuthGuard('jwt')",
     ],
@@ -1295,6 +1319,26 @@ exports[`AppModule should keep the security of each route 1`] = `
     ],
     "interceptors": [],
   },
+  "POST /grid-bots/:id/snapshots": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "POST /grid-bots/import/json": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "POST /grid-bots/import/pionex": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [
+      "MixinInterceptor",
+    ],
+  },
   "POST /import": {
     "guards": [
       "AuthGuard('jwt')",
@@ -1503,6 +1547,12 @@ exports[`AppModule should keep the security of each route 1`] = `
     "permission": "accessAdminControl",
   },
   "PUT /grid-bots/:id": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "PUT /grid-bots/snapshots/:snapshotId": {
     "guards": [
       "AuthGuard('jwt')",
     ],
