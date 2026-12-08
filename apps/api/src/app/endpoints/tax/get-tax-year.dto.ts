@@ -4,6 +4,10 @@ import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 export class GetTaxYearDto {
   @IsOptional()
   @IsString()
+  format?: string;
+
+  @IsOptional()
+  @IsString()
   mode?: string;
 
   @IsInt()

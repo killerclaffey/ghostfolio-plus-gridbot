@@ -12,6 +12,10 @@ describe('TaxController', () => {
     createIncomeEvent: jest.Mock;
     createOpeningLot: jest.Mock;
     getDispositions: jest.Mock;
+    getForm8949Csv: jest.Mock;
+    getForm8949Report: jest.Mock;
+    getIncomeCsv: jest.Mock;
+    getIncomeReport: jest.Mock;
     getLots: jest.Mock;
     getSummary: jest.Mock;
     getWashSales: jest.Mock;
@@ -25,6 +29,10 @@ describe('TaxController', () => {
       createIncomeEvent: jest.fn(),
       createOpeningLot: jest.fn(),
       getDispositions: jest.fn(),
+      getForm8949Csv: jest.fn(),
+      getForm8949Report: jest.fn(),
+      getIncomeCsv: jest.fn(),
+      getIncomeReport: jest.fn(),
       getLots: jest.fn(),
       getSummary: jest.fn(),
       getWashSales: jest.fn(),
@@ -122,5 +130,64 @@ describe('TaxController', () => {
       transfers: 4,
       unknownTags: ['mystery']
     });
+  });
+
+  it('returns the 8949 report as JSON by default', async () => {
+    taxService.getForm8949Report.mockResolvedValue({ year: 2026 });
+    const response = { setHeader: jest.fn() };
+
+    const result = await controller.getForm8949Report(
+      { year: 2026 },
+      response as never
+    );
+
+    expect(result).toEqual({ year: 2026 });
+    expect(taxService.getForm8949Report).toHaveBeenCalledWith({
+      profile: { filingStatus: 'SINGLE', includeStateEstimate: true },
+      userId: 'user-1',
+      year: 2026
+    });
+    expect(response.setHeader).not.toHaveBeenCalled();
+  });
+
+  it('serves the 8949 report as a CSV download when format=csv', async () => {
+    taxService.getForm8949Csv.mockResolvedValue('Category,Description\n');
+    const response = { setHeader: jest.fn() };
+
+    const result = await controller.getForm8949Report(
+      { format: 'csv', year: 2026 },
+      response as never
+    );
+
+    expect(result).toBe('Category,Description\n');
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'Content-Type',
+      'text/csv; charset=utf-8'
+    );
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'Content-Disposition',
+      'attachment; filename="form-8949-2026.csv"'
+    );
+  });
+
+  it('serves the income report as JSON and CSV', async () => {
+    taxService.getIncomeReport.mockResolvedValue({ year: 2026 });
+    taxService.getIncomeCsv.mockResolvedValue('Date,Kind\n');
+    const response = { setHeader: jest.fn() };
+
+    await expect(
+      controller.getIncomeReport({ year: 2026 }, response as never)
+    ).resolves.toEqual({ year: 2026 });
+
+    await expect(
+      controller.getIncomeReport(
+        { format: 'csv', year: 2026 },
+        response as never
+      )
+    ).resolves.toBe('Date,Kind\n');
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'Content-Disposition',
+      'attachment; filename="tax-income-2026.csv"'
+    );
   });
 });
