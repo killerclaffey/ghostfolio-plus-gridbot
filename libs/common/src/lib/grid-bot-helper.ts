@@ -1,4 +1,4 @@
-import { GridBotCandle } from './interfaces';
+import { GridBotCandle, GridBotMonthlyFillAggregate } from './interfaces';
 
 /**
  * Pure math for grid trading bots, ported from the standalone
@@ -155,6 +155,309 @@ export function getSnapshotsWithPeriodDeltas<T extends GridBotSnapshotLike>(
       deltaGridProfit,
       periodArbitragesPerDay: deltaDays > 0 ? deltaArbitrages / deltaDays : null
     };
+  });
+}
+
+export interface GridBotFillLike {
+  fee: number;
+  feeAsset: string | null;
+  tradedAt: Date;
+}
+
+/**
+ * Month bucket key in UTC ("2026-03"). Bucketing is always UTC so a
+ * fill near midnight never lands in different months depending on the
+ * viewer's time zone.
+ */
+export function getUtcMonthKey(date: Date): string {
+  const month = `${date.getUTCMonth() + 1}`.padStart(2, '0');
+
+  return `${date.getUTCFullYear()}-${month}`;
+}
+
+/**
+ * Aggregates fills into per-month buckets (UTC). Only months that
+ * actually contain fills are returned — no zero-filled months are
+ * invented, neither inside nor beyond the data range. Fees are
+ * grouped by fee asset and are never summed across assets, because
+ * fees paid in different currencies are not comparable numbers.
+ */
+export function getMonthlyFillAggregates(
+  fills: GridBotFillLike[]
+): GridBotMonthlyFillAggregate[] {
+  const aggregatesByMonth = new Map<
+    string,
+    { feesByAsset: Map<string | null, number>; fills: number }
+  >();
+
+  for (const fill of fills) {
+    const month = getUtcMonthKey(fill.tradedAt);
+    const aggregate = aggregatesByMonth.get(month) ?? {
+      feesByAsset: new Map<string | null, number>(),
+      fills: 0
+    };
+
+    aggregate.fills += 1;
+    aggregate.feesByAsset.set(
+      fill.feeAsset,
+      (aggregate.feesByAsset.get(fill.feeAsset) ?? 0) + fill.fee
+    );
+    aggregatesByMonth.set(month, aggregate);
+  }
+
+  return [...aggregatesByMonth.entries()]
+    .sort(([monthA], [monthB]) => {
+      return monthA.localeCompare(monthB);
+    })
+    .map(([month, { feesByAsset, fills: fillCount }]) => {
+      return {
+        fees: [...feesByAsset.entries()]
+          .map(([feeAsset, totalFees]) => {
+            return { feeAsset, totalFees };
+          })
+          .sort((a, b) => {
+            return `${a.feeAsset ?? ''}`.localeCompare(`${b.feeAsset ?? ''}`);
+          }),
+        fills: fillCount,
+        month
+      };
+    });
+}
+
+export interface GridBotMonthlyFeesByAsset {
+  feeAsset: string | null;
+  months: string[];
+  totalFees: (number | null)[];
+}
+
+/**
+ * Aligns monthly fee totals of several bots (or fill groups) per fee
+ * asset over the union of all months present in the data. Months in
+ * which an asset has no fees stay null (a gap in the chart) instead
+ * of being zero-filled; totals of different assets are kept in
+ * separate series and never summed.
+ */
+export function getMonthlyFeesByAsset(
+  aggregatesByGroup: GridBotMonthlyFillAggregate[][]
+): GridBotMonthlyFeesByAsset[] {
+  const months = [
+    ...new Set(
+      aggregatesByGroup.flatMap((aggregates) => {
+        return aggregates.map(({ month }) => {
+          return month;
+        });
+      })
+    )
+  ].sort();
+
+  const totalsByAsset = new Map<string | null, Map<string, number>>();
+
+  for (const aggregates of aggregatesByGroup) {
+    for (const { fees, month } of aggregates) {
+      for (const { feeAsset, totalFees } of fees) {
+        const totalsByMonth = totalsByAsset.get(feeAsset) ?? new Map();
+
+        totalsByMonth.set(month, (totalsByMonth.get(month) ?? 0) + totalFees);
+        totalsByAsset.set(feeAsset, totalsByMonth);
+      }
+    }
+  }
+
+  return [...totalsByAsset.entries()]
+    .sort(([assetA], [assetB]) => {
+      return `${assetA ?? ''}`.localeCompare(`${assetB ?? ''}`);
+    })
+    .map(([feeAsset, totalsByMonth]) => {
+      return {
+        feeAsset,
+        months,
+        totalFees: months.map((month) => {
+          return totalsByMonth.get(month) ?? null;
+        })
+      };
+    });
+}
+
+export interface GridBotSnapshotSeriesLike {
+  cumulativeGridProfit: number;
+  date: Date;
+  equityValue: number | null;
+  truePnl: number | null;
+}
+
+export interface GridBotCombinedSnapshotPoint {
+  cumulativeGridProfit: number;
+  date: Date;
+  equityValue: number | null;
+  truePnl: number | null;
+}
+
+/**
+ * Builds the combined (all bots) snapshot series at the union of all
+ * snapshot dates. Cumulative values are carried forward from each
+ * bot's latest snapshot at or before the date: a cumulative figure
+ * does not change between check-ins, so the last reported value is
+ * the value on every later date until a newer check-in replaces it.
+ * A bot only contributes after its first snapshot. Equity and true
+ * PnL use each bot's last reported (non-null) value at or before the
+ * date and are summed over the bots that have reported them; while
+ * no bot has reported them, the combined value stays null (the
+ * chart shows an honest empty state) instead of a fabricated zero.
+ */
+export function getCombinedSnapshotSeries(
+  snapshotsByBot: GridBotSnapshotSeriesLike[][]
+): GridBotCombinedSnapshotPoint[] {
+  const sortedByBot = snapshotsByBot.map((snapshots) => {
+    return [...snapshots].sort((a, b) => {
+      return a.date.getTime() - b.date.getTime();
+    });
+  });
+
+  const dates = getUnionSnapshotDates(sortedByBot);
+
+  return dates.map((date) => {
+    const time = date.getTime();
+    let cumulativeGridProfit = 0;
+    let equityValue: number | null = null;
+    let truePnl: number | null = null;
+
+    for (const snapshots of sortedByBot) {
+      let latestEquityValue: number | null = null;
+      let latestSnapshot: GridBotSnapshotSeriesLike | null = null;
+      let latestTruePnl: number | null = null;
+
+      for (const snapshot of snapshots) {
+        if (snapshot.date.getTime() > time) {
+          break;
+        }
+
+        latestSnapshot = snapshot;
+
+        if (snapshot.equityValue !== null) {
+          latestEquityValue = snapshot.equityValue;
+        }
+
+        if (snapshot.truePnl !== null) {
+          latestTruePnl = snapshot.truePnl;
+        }
+      }
+
+      if (!latestSnapshot) {
+        continue;
+      }
+
+      cumulativeGridProfit += latestSnapshot.cumulativeGridProfit;
+
+      if (latestEquityValue !== null) {
+        equityValue = (equityValue ?? 0) + latestEquityValue;
+      }
+
+      if (latestTruePnl !== null) {
+        truePnl = (truePnl ?? 0) + latestTruePnl;
+      }
+    }
+
+    return {
+      cumulativeGridProfit,
+      date,
+      equityValue,
+      truePnl
+    };
+  });
+}
+
+/**
+ * The sorted union of all snapshot dates across bots — the shared
+ * x-axis the per-bot and combined snapshot series are aligned to.
+ */
+export function getUnionSnapshotDates(
+  snapshotsByBot: { date: Date }[][]
+): Date[] {
+  const times = [
+    ...new Set(
+      snapshotsByBot.flatMap((snapshots) => {
+        return snapshots.map(({ date }) => {
+          return date.getTime();
+        });
+      })
+    )
+  ].sort((a, b) => {
+    return a - b;
+  });
+
+  return times.map((time) => {
+    return new Date(time);
+  });
+}
+
+/**
+ * Aligns one bot's snapshot metric to shared dates using the last
+ * reported value: at each date, the value of the bot's most recent
+ * snapshot at or before that date whose selected metric is not null.
+ * Dates before the first reported value stay null — the series
+ * starts at the first check-in that reports the metric instead of
+ * starting at a fabricated zero.
+ */
+export function getCarriedForwardSnapshotValues({
+  dates,
+  select,
+  snapshots
+}: {
+  dates: Date[];
+  select: (snapshot: GridBotSnapshotSeriesLike) => number | null;
+  snapshots: GridBotSnapshotSeriesLike[];
+}): (number | null)[] {
+  const sorted = [...snapshots].sort((a, b) => {
+    return a.date.getTime() - b.date.getTime();
+  });
+
+  return dates.map((date) => {
+    const time = date.getTime();
+    let value: number | null = null;
+
+    for (const snapshot of sorted) {
+      if (snapshot.date.getTime() > time) {
+        break;
+      }
+
+      const selected = select(snapshot);
+
+      if (selected !== null) {
+        value = selected;
+      }
+    }
+
+    return value;
+  });
+}
+
+export interface GridBotPeriodVelocityLike {
+  date: Date;
+  periodArbitragesPerDay: number | null;
+}
+
+/**
+ * Aligns period velocities to shared dates. Unlike cumulative
+ * metrics, a period velocity is only defined at the bot's own
+ * check-in dates (it describes the period ending at that check-in),
+ * so every other date stays null; the chart connects the bot's own
+ * points across the gaps.
+ */
+export function getPeriodVelocitiesAtDates({
+  dates,
+  snapshots
+}: {
+  dates: Date[];
+  snapshots: GridBotPeriodVelocityLike[];
+}): (number | null)[] {
+  const velocityByTime = new Map(
+    snapshots.map(({ date, periodArbitragesPerDay }) => {
+      return [date.getTime(), periodArbitragesPerDay];
+    })
+  );
+
+  return dates.map((date) => {
+    return velocityByTime.get(date.getTime()) ?? null;
   });
 }
 
