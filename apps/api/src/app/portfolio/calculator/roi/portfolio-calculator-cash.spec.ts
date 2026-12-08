@@ -189,7 +189,9 @@ describe('PortfolioCalculator (ROI)', () => {
             currency: 'USD',
             id: accountId,
             name: 'USD',
+            isRetirement: false,
             platformId: null,
+            taxAccountKind: null,
             updatedAt: parseDate('2023-12-31'),
             userId: userDummyData.id
           }

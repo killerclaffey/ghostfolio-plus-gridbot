@@ -408,7 +408,9 @@ describe('PortfolioService', () => {
             currency: 'USD',
             id: randomUUID(),
             name: 'USD',
+            isRetirement: false,
             platformId: null,
+            taxAccountKind: null,
             updatedAt: parseDate('2024-01-01'),
             userId: userDummyData.id
           }
@@ -447,7 +449,9 @@ describe('PortfolioService', () => {
         currency: 'USD',
         id: randomUUID(),
         name: 'USD',
+        isRetirement: false,
         platformId: null,
+        taxAccountKind: null,
         updatedAt: parseDate('2024-01-01'),
         userId: userDummyData.id
       };
