@@ -71,7 +71,11 @@ export interface TaxDispositionView {
   assetKind: string;
   basis: number;
   disposedAt: string;
-  form8949Category: string;
+  /**
+   * Distinct per-fragment Form 8949 categories (canonical A–F order),
+   * matching the T2 report exactly; empty when nothing matched.
+   */
+  form8949Categories: string[];
   fragments: TaxDispositionFragmentView[];
   gainLoss: number;
   hasUnmatchedQuantity: boolean;

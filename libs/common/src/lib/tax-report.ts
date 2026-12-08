@@ -47,6 +47,41 @@ export const FORM_8949_CATEGORY_DESCRIPTIONS: Record<
   F: 'Long-term — no Form 1099-B/DA received'
 };
 
+/**
+ * The Form 8949 category of ONE fragment, from that fragment's own
+ * term and that lot's own basis-reporting status. This is the single
+ * categorization rule for the whole tax feature: the T2 report builder
+ * below uses it per row, and the T1 dispositions list uses
+ * `getDispositionForm8949Categories` — so the two surfaces can never
+ * disagree about a sale.
+ */
+export function getFragmentForm8949Category(fragment: {
+  basisReportedToIrs: boolean | null;
+  isLongTerm: boolean;
+}): Form8949Category {
+  return getForm8949Category({
+    basisReportedToIrs: fragment.basisReportedToIrs,
+    has1099: fragment.basisReportedToIrs != null,
+    isLongTerm: fragment.isLongTerm
+  }) as Form8949Category;
+}
+
+/**
+ * The distinct per-fragment categories of one disposition, in
+ * canonical A–F order — e.g. ['A', 'E'] for a sale that consumed a
+ * short-term covered lot and a long-term noncovered lot. A
+ * disposition with no fragments (nothing matched) yields [].
+ */
+export function getDispositionForm8949Categories(
+  fragments: { basisReportedToIrs: boolean | null; isLongTerm: boolean }[]
+): Form8949Category[] {
+  const present = new Set(fragments.map(getFragmentForm8949Category));
+
+  return FORM_8949_CATEGORIES.filter((category) => {
+    return present.has(category);
+  });
+}
+
 export interface TaxReportFragmentInput {
   acquiredAt: Date;
   /** Covered vs noncovered for THIS lot; null = genuinely unknown */
@@ -205,11 +240,7 @@ export function buildForm8949Report({
           : 0;
       const basis = roundToCents(fragment.basisUsed);
       const adjustmentAmount = roundToCents(fragment.washDisallowed);
-      const category = getForm8949Category({
-        basisReportedToIrs: fragment.basisReportedToIrs,
-        has1099: fragment.basisReportedToIrs != null,
-        isLongTerm: fragment.isLongTerm
-      }) as Form8949Category;
+      const category = getFragmentForm8949Category(fragment);
 
       const row: TaxForm8949Row = {
         adjustmentAmount,

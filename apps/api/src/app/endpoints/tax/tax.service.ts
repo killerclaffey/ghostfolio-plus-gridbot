@@ -25,6 +25,7 @@ import {
   buildForm8949Csv,
   buildForm8949Report,
   buildIncomeEventsCsv,
+  getDispositionForm8949Categories,
   TaxForm8949ReportData,
   TaxReportDispositionInput
 } from '@ghostfolio/common/tax-report';
@@ -189,6 +190,23 @@ export class TaxService {
       orderBy: { disposedAt: 'asc' },
       where: { runId: run.id }
     });
+    const lotIds = [
+      ...new Set(
+        dispositions.flatMap((disposition) => {
+          return disposition.fragments.map((fragment) => fragment.lotId);
+        })
+      )
+    ];
+    const lots = lotIds.length
+      ? await this.prismaService.taxLot.findMany({
+          where: { id: { in: lotIds }, userId }
+        })
+      : [];
+    const lotById = new Map(
+      lots.map((lot) => {
+        return [lot.id, lot];
+      })
+    );
 
     return {
       dispositions: dispositions.map((disposition) => {
@@ -198,7 +216,19 @@ export class TaxService {
           assetKind: disposition.assetKind,
           basis: disposition.basis,
           disposedAt: disposition.disposedAt.toISOString(),
-          form8949Category: disposition.form8949Category,
+          // Per-fragment categories — the same rule the T2 report
+          // applies row by row. The persisted disposition-level
+          // category (any-fragment rule) is NOT used here: it could
+          // contradict the report for mixed sales.
+          form8949Categories: getDispositionForm8949Categories(
+            disposition.fragments.map((fragment) => {
+              return {
+                basisReportedToIrs:
+                  lotById.get(fragment.lotId)?.basisReportedToIrs ?? null,
+                isLongTerm: fragment.isLongTerm
+              };
+            })
+          ),
           fragments: disposition.fragments.map((fragment) => {
             return {
               basisUsed: fragment.basisUsed,

@@ -318,7 +318,13 @@
                     <span class="small">⚠ no matching buy lot found</span>
                   }
                 </td>
-                <td>Category {{ disposition.form8949Category }}</td>
+                <td>
+                  @if (disposition.form8949Categories.length > 0) {
+                    Category {{ disposition.form8949Categories.join(' + ') }}
+                  } @else {
+                    —
+                  }
+                </td>
                 <td>
                   <button
                     mat-stroked-button

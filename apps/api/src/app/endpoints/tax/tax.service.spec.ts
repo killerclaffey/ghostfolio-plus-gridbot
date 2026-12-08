@@ -377,6 +377,131 @@ describe('TaxService', () => {
     });
   });
 
+  describe('getDispositions', () => {
+    it('labels a mixed sale from its fragment categories, not the legacy disposition category', async () => {
+      // Same BETA sale as the getForm8949Report fixture: the stored
+      // disposition-level category says "E" (legacy any-fragment
+      // rule), but the fragments file under A (short-term, basis
+      // reported) and E (long-term, basis not reported) in the T2
+      // report — the T1 list must show both.
+      const prismaService = {
+        taxComputationRun: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'run-1',
+            rulesVersion: 'us-2026.1 (Rev. Proc. 2025-32)'
+          })
+        },
+        taxDisposition: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              accountId: 'a-1',
+              adjustmentAmount: 0,
+              assetKey: 'BETA',
+              assetKind: 'SECURITY',
+              basis: 2500,
+              disposedAt: new Date('2026-06-01T00:00:00.000Z'),
+              form8949Category: 'E',
+              fragments: [
+                {
+                  basisUsed: 1000,
+                  isLongTerm: true,
+                  lotId: 'lot-old',
+                  quantity: 50,
+                  washDisallowed: 0
+                },
+                {
+                  basisUsed: 1500,
+                  isLongTerm: false,
+                  lotId: 'lot-new',
+                  quantity: 50,
+                  washDisallowed: 0
+                }
+              ],
+              gainLoss: 1500,
+              id: 'disp-1',
+              proceeds: 4000,
+              quantity: 100,
+              source: 'ORDER_SELL',
+              sourceRefId: 'sell-1'
+            }
+          ])
+        },
+        taxLot: {
+          findMany: jest.fn().mockResolvedValue([
+            { basisReportedToIrs: false, id: 'lot-old' },
+            { basisReportedToIrs: true, id: 'lot-new' }
+          ])
+        }
+      };
+      const engineService = { recompute: jest.fn() };
+
+      const taxService = new TaxService(
+        prismaService as unknown as PrismaService,
+        engineService as unknown as TaxLotEngineService
+      );
+
+      const { dispositions } = await taxService.getDispositions({
+        profile: { filingStatus: 'SINGLE' },
+        userId,
+        year: 2026
+      });
+
+      expect(dispositions).toHaveLength(1);
+      expect(dispositions[0].form8949Categories).toEqual(['A', 'E']);
+      expect(dispositions[0]).not.toHaveProperty('form8949Category');
+    });
+
+    it('returns an empty category list for a disposition without fragments', async () => {
+      const prismaService = {
+        taxComputationRun: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'run-1',
+            rulesVersion: 'us-2026.1 (Rev. Proc. 2025-32)'
+          })
+        },
+        taxDisposition: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              accountId: 'a-1',
+              adjustmentAmount: 0,
+              assetKey: 'BETA',
+              assetKind: 'SECURITY',
+              basis: 0,
+              disposedAt: new Date('2026-06-01T00:00:00.000Z'),
+              form8949Category: 'C',
+              fragments: [],
+              gainLoss: 0,
+              id: 'disp-unmatched',
+              proceeds: 0,
+              quantity: 0,
+              source: 'ORDER_SELL',
+              sourceRefId: 'sell-unmatched'
+            }
+          ])
+        },
+        taxLot: {
+          findMany: jest.fn().mockResolvedValue([])
+        }
+      };
+      const engineService = { recompute: jest.fn() };
+
+      const taxService = new TaxService(
+        prismaService as unknown as PrismaService,
+        engineService as unknown as TaxLotEngineService
+      );
+
+      const { dispositions } = await taxService.getDispositions({
+        profile: { filingStatus: 'SINGLE' },
+        userId,
+        year: 2026
+      });
+
+      expect(dispositions[0].form8949Categories).toEqual([]);
+      expect(dispositions[0].hasUnmatchedQuantity).toBe(true);
+      expect(prismaService.taxLot.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getIncomeReport', () => {
     it('lists staking events and dividend orders with FMV and totals', async () => {
       const prismaService = {
