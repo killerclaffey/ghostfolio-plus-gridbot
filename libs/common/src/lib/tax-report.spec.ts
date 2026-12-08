@@ -3,6 +3,8 @@ import {
   buildForm8949Csv,
   buildForm8949Report,
   buildIncomeEventsCsv,
+  getDispositionForm8949Categories,
+  getFragmentForm8949Category,
   TaxReportDispositionInput
 } from './tax-report';
 import { TAX_RULES_2026 } from './tax-rules';
@@ -195,6 +197,93 @@ describe('tax-report', () => {
         proceeds: 4000
       });
       expect(group(report, 'A').totals.adjustmentAmount).toBe(1000);
+    });
+  });
+
+  describe('getDispositionForm8949Categories — T1 label rule', () => {
+    it('labels a mixed sale with both fragment categories (A + E)', () => {
+      // The BETA case: the legacy disposition-level rule labelled this
+      // sale "E" (any-fragment long-term), hiding the short-term
+      // covered fragment that the T2 report files under A.
+      expect(
+        getDispositionForm8949Categories([
+          { basisReportedToIrs: false, isLongTerm: true },
+          { basisReportedToIrs: true, isLongTerm: false }
+        ])
+      ).toEqual(['A', 'E']);
+    });
+
+    it('dedupes fragments that share a category', () => {
+      expect(
+        getDispositionForm8949Categories([
+          { basisReportedToIrs: true, isLongTerm: false },
+          { basisReportedToIrs: true, isLongTerm: false }
+        ])
+      ).toEqual(['A']);
+    });
+
+    it('returns categories in canonical A–F order regardless of fragment order', () => {
+      expect(
+        getDispositionForm8949Categories([
+          { basisReportedToIrs: null, isLongTerm: true },
+          { basisReportedToIrs: false, isLongTerm: false },
+          { basisReportedToIrs: true, isLongTerm: true }
+        ])
+      ).toEqual(['B', 'D', 'F']);
+    });
+
+    it('defaults unknown coverage to C/F, matching the report builder', () => {
+      expect(
+        getFragmentForm8949Category({
+          basisReportedToIrs: null,
+          isLongTerm: false
+        })
+      ).toBe('C');
+      expect(
+        getFragmentForm8949Category({
+          basisReportedToIrs: null,
+          isLongTerm: true
+        })
+      ).toBe('F');
+    });
+
+    it('yields no categories for a disposition without fragments', () => {
+      expect(getDispositionForm8949Categories([])).toEqual([]);
+    });
+
+    it('agrees with buildForm8949Report row categories for the same sale', () => {
+      const fragments = [
+        {
+          acquiredAt: new Date('2024-03-01T00:00:00.000Z'),
+          basisReportedToIrs: false,
+          basisUsed: 1000,
+          isLongTerm: true,
+          lotId: 'lot-old',
+          quantity: 50,
+          washDisallowed: 0
+        },
+        {
+          acquiredAt: new Date('2026-01-15T00:00:00.000Z'),
+          basisReportedToIrs: true,
+          basisUsed: 1500,
+          isLongTerm: false,
+          lotId: 'lot-new',
+          quantity: 50,
+          washDisallowed: 0
+        }
+      ];
+      const report = buildForm8949Report({
+        capitalLossLimit: 3000,
+        dispositions: [disposition({ fragments })],
+        year: 2026
+      });
+      const reportCategories = report.categories
+        .filter((category) => category.rows.length > 0)
+        .map((category) => category.category);
+
+      expect(getDispositionForm8949Categories(fragments)).toEqual(
+        reportCategories
+      );
     });
   });
 
