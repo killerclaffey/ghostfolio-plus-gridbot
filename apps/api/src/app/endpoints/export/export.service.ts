@@ -109,10 +109,12 @@ export class ExportService {
           comment,
           currency,
           id,
+          isRetirement,
           name,
           platform,
           platformId,
-          tags = []
+          tags = [],
+          taxAccountKind
         }): ExportResponse['accounts'][number] => {
           if (platformId && platform) {
             platformsMap[platformId] = platform;
@@ -131,11 +133,13 @@ export class ExportService {
             comment,
             currency,
             id,
+            isRetirement,
             name,
             platformId,
             tags: tags.map(({ id: tagId }) => {
               return tagId;
-            })
+            }),
+            taxAccountKind
           };
         }
       );
