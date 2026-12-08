@@ -49,6 +49,7 @@ import { AuthModule } from './endpoints/auth/auth.module';
 import { BenchmarksModule } from './endpoints/benchmarks/benchmarks.module';
 import { CacheModule } from './endpoints/cache/cache.module';
 import { GhostfolioModule } from './endpoints/data-providers/ghostfolio/ghostfolio.module';
+import { GridBotsModule } from './endpoints/grid-bots/grid-bots.module';
 import { ExchangeRatesModule } from './endpoints/exchange-rates/exchange-rates.module';
 import { ExportModule } from './endpoints/export/export.module';
 import { HealthModule } from './endpoints/health/health.module';
@@ -180,6 +181,7 @@ import { PortfolioModule } from './portfolio/portfolio.module';
         };
       }
     }),
+    GridBotsModule,
     UsersModule,
     WatchlistModule
   ],

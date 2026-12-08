@@ -1,0 +1,243 @@
+import { PrismaService } from '@ghostfolio/api/services/prisma/prisma.service';
+import { CreateGridBotDto } from '@ghostfolio/common/dtos';
+
+import { BadRequestException } from '@nestjs/common';
+
+import { GridBotsService } from './grid-bots.service';
+
+describe('GridBotsService', () => {
+  const userId = 'user-1';
+
+  let gridBotsService: GridBotsService;
+  let prismaService: {
+    gridBot: {
+      create: jest.Mock;
+      delete: jest.Mock;
+      findFirst: jest.Mock;
+      findMany: jest.Mock;
+      update: jest.Mock;
+    };
+    gridBotTradeFill: { aggregate: jest.Mock };
+  };
+
+  const createData: CreateGridBotDto = {
+    baseSymbol: 'SOL',
+    lowerPrice: 50,
+    name: 'SOL Grid Bot',
+    pair: 'SOLUSDT',
+    startedAt: '2025-11-13T00:00:00.000Z',
+    upperPrice: 80
+  };
+
+  beforeEach(() => {
+    prismaService = {
+      gridBot: {
+        create: jest.fn(),
+        delete: jest.fn(),
+        findFirst: jest.fn(),
+        findMany: jest.fn(),
+        update: jest.fn()
+      },
+      gridBotTradeFill: { aggregate: jest.fn() }
+    };
+
+    gridBotsService = new GridBotsService(
+      prismaService as unknown as PrismaService
+    );
+  });
+
+  describe('createGridBot', () => {
+    it('creates the bot scoped to the user with startedAt as a date', async () => {
+      prismaService.gridBot.create.mockResolvedValue({ id: 'bot-1' });
+
+      await gridBotsService.createGridBot({ data: createData, userId });
+
+      expect(prismaService.gridBot.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          baseSymbol: 'SOL',
+          lowerPrice: 50,
+          pair: 'SOLUSDT',
+          startedAt: new Date('2025-11-13T00:00:00.000Z'),
+          upperPrice: 80,
+          userId
+        })
+      });
+    });
+
+    it('rejects an upper price that is not above the lower price', async () => {
+      await expect(
+        gridBotsService.createGridBot({
+          data: { ...createData, upperPrice: 50 },
+          userId
+        })
+      ).rejects.toThrow(BadRequestException);
+      expect(prismaService.gridBot.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getGridBots', () => {
+    it('attaches the latest snapshot and the derived days active', async () => {
+      const startedAt = new Date(Date.now() - 10 * 86_400_000);
+
+      prismaService.gridBot.findMany.mockResolvedValue([
+        {
+          id: 'bot-1',
+          snapshots: [
+            { cumulativeGridProfit: 12.5, date: new Date(), totalArbitrages: 30 }
+          ],
+          startedAt
+        },
+        { id: 'bot-2', snapshots: [], startedAt }
+      ]);
+
+      const gridBots = await gridBotsService.getGridBots({ userId });
+
+      expect(gridBots[0].latestSnapshot.totalArbitrages).toBe(30);
+      expect(gridBots[0].daysActive).toBeCloseTo(10, 0);
+      expect(gridBots[1].latestSnapshot).toBeNull();
+      expect(
+        (gridBots[0] as unknown as { snapshots: unknown }).snapshots
+      ).toBeUndefined();
+    });
+  });
+
+  describe('getSummary', () => {
+    it('aggregates the KPI values across bots and fills', async () => {
+      const startedAt = new Date(Date.now() - 100 * 86_400_000);
+
+      prismaService.gridBot.findMany.mockResolvedValue([
+        {
+          _count: { fills: 3 },
+          cashInvested: 1000,
+          feePerSidePct: 0.1,
+          gridCount: 20,
+          id: 'bot-1',
+          lowerPrice: 50,
+          name: 'SOL Grid Bot',
+          pair: 'SOLUSDT',
+          profitReleased: 25,
+          reinvestedProfit: 40,
+          snapshots: [
+            {
+              cumulativeGridProfit: 120,
+              date: new Date('2026-12-01T00:00:00.000Z'),
+              totalArbitrages: 200
+            }
+          ],
+          startedAt,
+          upperPrice: 80
+        },
+        {
+          _count: { fills: 0 },
+          cashInvested: 500,
+          feePerSidePct: 0.1,
+          gridCount: 20,
+          id: 'bot-2',
+          lowerPrice: 0.105,
+          name: 'ADA Grid Bot',
+          pair: 'ADAUSDT',
+          profitReleased: 0,
+          reinvestedProfit: 0,
+          snapshots: [],
+          startedAt,
+          upperPrice: 0.155
+        }
+      ]);
+      prismaService.gridBotTradeFill.aggregate.mockResolvedValue({
+        _count: 3,
+        _sum: { fee: 1.5 }
+      });
+
+      const summary = await gridBotsService.getSummary({ userId });
+
+      expect(summary.combinedGridProfit).toBe(120);
+      expect(summary.totalArbitrages).toBe(200);
+      expect(summary.totalCashInvested).toBe(1500);
+      expect(summary.totalProfitReleased).toBe(25);
+      expect(summary.totalReinvestedProfit).toBe(40);
+      expect(summary.totalFills).toBe(3);
+      expect(summary.totalFeesPaid).toBe(1.5);
+      expect(summary.bots[0].lifetimeArbitragesPerDay).toBeCloseTo(2, 0);
+      expect(summary.bots[0].netStepPercent).toBeCloseTo(2.177848652379777, 8);
+      // No snapshot: values stay null instead of being zero-filled
+      expect(summary.bots[1].cumulativeGridProfit).toBeNull();
+      expect(summary.bots[1].lifetimeArbitragesPerDay).toBeNull();
+    });
+
+    it('keeps the combined profit null if no bot has a snapshot', async () => {
+      prismaService.gridBot.findMany.mockResolvedValue([]);
+      prismaService.gridBotTradeFill.aggregate.mockResolvedValue({
+        _count: 0,
+        _sum: { fee: null }
+      });
+
+      const summary = await gridBotsService.getSummary({ userId });
+
+      expect(summary.combinedGridProfit).toBeNull();
+      expect(summary.totalArbitrages).toBeNull();
+      expect(summary.totalFeesPaid).toBe(0);
+      expect(summary.bots).toEqual([]);
+    });
+  });
+
+  describe('updateGridBot', () => {
+    it('returns null for a bot of another user', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue(null);
+
+      const result = await gridBotsService.updateGridBot({
+        data: { name: 'Renamed' },
+        id: 'bot-x',
+        userId
+      });
+
+      expect(result).toBeNull();
+      expect(prismaService.gridBot.update).not.toHaveBeenCalled();
+    });
+
+    it('validates the merged price range against the stored bot', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue({
+        id: 'bot-1',
+        lowerPrice: 50,
+        upperPrice: 80
+      });
+
+      await expect(
+        gridBotsService.updateGridBot({
+          data: { lowerPrice: 90 },
+          id: 'bot-1',
+          userId
+        })
+      ).rejects.toThrow(BadRequestException);
+      expect(prismaService.gridBot.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteGridBot', () => {
+    it('returns null for a bot of another user', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue(null);
+
+      const result = await gridBotsService.deleteGridBot({
+        id: 'bot-x',
+        userId
+      });
+
+      expect(result).toBeNull();
+      expect(prismaService.gridBot.delete).not.toHaveBeenCalled();
+    });
+
+    it('deletes the bot of the user', async () => {
+      prismaService.gridBot.findFirst.mockResolvedValue({ id: 'bot-1' });
+      prismaService.gridBot.delete.mockResolvedValue({ id: 'bot-1' });
+
+      const result = await gridBotsService.deleteGridBot({
+        id: 'bot-1',
+        userId
+      });
+
+      expect(result).toEqual({ id: 'bot-1' });
+      expect(prismaService.gridBot.delete).toHaveBeenCalledWith({
+        where: { id: 'bot-1' }
+      });
+    });
+  });
+});
