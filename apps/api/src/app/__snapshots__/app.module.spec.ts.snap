@@ -184,6 +184,12 @@ exports[`AppModule should keep the security of each route 1`] = `
     "interceptors": [],
     "permission": "accessAdminControl",
   },
+  "DELETE /grid-bots/:id": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
   "DELETE /platform/:id": {
     "allowDuringImpersonation": true,
     "guards": [
@@ -636,6 +642,24 @@ exports[`AppModule should keep the security of each route 1`] = `
       "TransformDataSourceInResponseInterceptor",
       "TransformDataSourceInRequestInterceptor",
     ],
+  },
+  "GET /grid-bots": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /grid-bots/:id/candles": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /grid-bots/summary": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
   },
   "GET /health": {
     "guards": [],
@@ -1265,6 +1289,12 @@ exports[`AppModule should keep the security of each route 1`] = `
     "interceptors": [],
     "permission": "accessAdminControl",
   },
+  "POST /grid-bots": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
   "POST /import": {
     "guards": [
       "AuthGuard('jwt')",
@@ -1471,6 +1501,12 @@ exports[`AppModule should keep the security of each route 1`] = `
     ],
     "interceptors": [],
     "permission": "accessAdminControl",
+  },
+  "PUT /grid-bots/:id": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
   },
   "PUT /platform/:id": {
     "allowDuringImpersonation": true,
