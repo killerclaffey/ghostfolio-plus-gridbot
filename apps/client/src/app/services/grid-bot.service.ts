@@ -12,6 +12,7 @@ import {
   GridBotsResponse,
   GridBotSnapshotsResponse,
   GridBotsSummaryResponse,
+  GridBotsTrendsResponse,
   PionexImportResponse
 } from '@ghostfolio/common/interfaces';
 import type { GridBot, GridBotSnapshot } from '@ghostfolio/prisma/browser';
@@ -83,6 +84,10 @@ export class GridBotService {
     return this.http.get<GridBotSnapshotsResponse>(
       `/api/v1/grid-bots/${id}/snapshots`
     );
+  }
+
+  public fetchTrends(): Observable<GridBotsTrendsResponse> {
+    return this.http.get<GridBotsTrendsResponse>('/api/v1/grid-bots/trends');
   }
 
   public fetchSummary(): Observable<GridBotsSummaryResponse> {
