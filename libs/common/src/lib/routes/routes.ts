@@ -173,6 +173,11 @@ export const internalRoutes = {
     routerLink: ['/grid-bots'],
     title: $localize`Grid Bots`
   },
+  tax: {
+    path: 'tax',
+    routerLink: ['/tax'],
+    title: $localize`Tax`
+  },
   i18n: {
     excludeFromAssistant: true,
     path: 'i18n',

@@ -1,0 +1,426 @@
+<div class="container tax-page">
+  <div class="page-header">
+    <h1 i18n>Tax — Planning Estimate (US)</h1>
+    <div class="page-actions">
+      <button mat-stroked-button type="button" (click)="showSetup.set(!showSetup())">
+        Tax setup
+      </button>
+      <button color="primary" mat-flat-button type="button" (click)="onRecompute()">
+        Recompute
+      </button>
+    </div>
+  </div>
+
+  <div class="disclaimer" role="note">
+    <p>
+      <strong>Planning estimate only.</strong> This module produces planning
+      estimates and record-keeping reports from the data in this app. It is
+      not tax preparation software, it does not file anything, and it is not
+      a substitute for a qualified tax professional. Figures can be wrong
+      when source data is incomplete (activity in accounts or wallets not
+      tracked here, corporate actions, broker-reported basis differences)
+      and when rules change. Verify all figures against your Forms
+      1099-B/1099-DA and your preparer's work before filing.
+    </p>
+    <p class="small">
+      Simplifications in this estimate: plain 0%/15%/20% long-term schedule
+      (no 25%/28% buckets, no AMT), Michigan at a flat rate on a
+      federal-AGI proxy, USDT treated as USD 1:1, wash-sale matching on
+      identical assets only (no options or cross-ETF judgments), dividend
+      qualification provisional, stock splits not auto-detected, and only
+      accounts and wallets tracked in this app are visible to it.
+    </p>
+  </div>
+
+  @if (errorMessage(); as message) {
+    <p class="error" role="alert">⚠ {{ message }}</p>
+  }
+
+  @if (isLoading()) {
+    <p i18n>Loading tax estimate…</p>
+  } @else if (summary(); as summary) {
+    @if (needsSetup()) {
+      <p class="notice" role="status">
+        ⚠ Setup incomplete:
+        @if (!summary.profileComplete) {
+          <span>tax profile is missing filing status or income — the
+          estimate below uses gains only, with no bracket stacking.</span>
+        }
+        @if (!summary.allAccountsFlagged) {
+          <span>some accounts are not flagged yet — an unflagged IRA turns
+          permanent wash-sale losses into deferred ones, so flag every
+          account below.</span>
+        }
+      </p>
+    }
+
+    @if (showSetup()) {
+      <section aria-label="Tax setup" class="card setup-card">
+        <h2 i18n>One-time tax setup</h2>
+
+        <h3 i18n>Tax profile</h3>
+        <div class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Filing status</mat-label>
+            <mat-select [(ngModel)]="filingStatus">
+              <mat-option value="SINGLE">Single</mat-option>
+              <mat-option value="MFJ">Married filing jointly</mat-option>
+              <mat-option value="MFS">Married filing separately</mat-option>
+              <mat-option value="HOH">Head of household</mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Other taxable income (excluding income tracked here)</mat-label>
+            <input
+              matInput
+              type="number"
+              [(ngModel)]="estimatedOtherTaxableIncome"
+            />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Estimated MAGI (optional, for the 3.8% NIIT test)</mat-label>
+            <input matInput type="number" [(ngModel)]="estimatedMagi" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>City tax rate % (Michigan cities only, default 0)</mat-label>
+            <input matInput type="number" [(ngModel)]="cityTaxRatePct" />
+          </mat-form-field>
+        </div>
+
+        <div class="checkbox-row">
+          <mat-checkbox [(ngModel)]="includeStateEstimate">
+            Include Michigan state estimate (flat 4.25%)
+          </mat-checkbox>
+          <mat-checkbox [(ngModel)]="cryptoWashSaleWarnings">
+            Show would-be wash sale warnings for crypto
+          </mat-checkbox>
+        </div>
+
+        <button
+          color="primary"
+          mat-flat-button
+          type="button"
+          (click)="onSaveProfile()"
+        >
+          Save tax profile
+        </button>
+
+        <h3 i18n>Account flags</h3>
+        <p class="small">
+          Flag every account once. Retirement accounts matter: if a loss
+          sale is replaced by a buy inside an IRA, the loss is permanently
+          disallowed (IRS Rev. Rul. 2008-5) instead of deferred.
+        </p>
+        @for (draft of accountDrafts(); track draft.id) {
+          <div class="account-row">
+            <span class="account-name">{{ draft.name }}</span>
+            <mat-form-field appearance="outline">
+              <mat-label>Account type</mat-label>
+              <mat-select [(ngModel)]="draft.taxAccountKind">
+                <mat-option value="">Not flagged yet</mat-option>
+                <mat-option value="TAXABLE">Taxable brokerage</mat-option>
+                <mat-option value="IRA">IRA</mat-option>
+                <mat-option value="ROTH_IRA">Roth IRA</mat-option>
+                <mat-option value="EXCHANGE">Crypto exchange</mat-option>
+                <mat-option value="WALLET_SELF_CUSTODY">
+                  Self-custody wallet
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="onSaveAccountFlags(draft)"
+            >
+              Save
+            </button>
+          </div>
+        }
+      </section>
+    }
+
+    <section aria-label="Realized gains and income" class="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label" i18n>Net Short-Term ({{ year() }})</div>
+        <div class="kpi-value">{{ formatSigned(summary.realized.shortTerm) }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" i18n>Net Long-Term ({{ year() }})</div>
+        <div class="kpi-value">{{ formatSigned(summary.realized.longTerm) }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" i18n>Staking / Airdrop Income</div>
+        <div class="kpi-value">{{ formatMoney(summary.income.staking) }}</div>
+        @if (summary.income.unpricedEventCount > 0) {
+          <div class="kpi-sub">
+            ⚠ {{ summary.income.unpricedEventCount }} receipt(s) unpriced —
+            excluded, never zero-filled
+          </div>
+        }
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" i18n>Dividends + Interest</div>
+        <div class="kpi-value">
+          {{ formatMoney(summary.income.dividends + summary.income.interest) }}
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" i18n>Estimated Total Tax</div>
+        <div class="kpi-value">
+          {{ formatMoney(summary.estimate?.estimatedTotalTax) }}
+        </div>
+        <div class="kpi-sub">{{ summary.rulesVersion }}</div>
+      </div>
+    </section>
+
+    @if (summary.estimate; as estimate) {
+      <section aria-label="Estimated liability" class="card">
+        <h2 i18n>Estimated liability — how it is built</h2>
+        <table class="data-table">
+          <tbody>
+            @for (line of estimate.lines; track line.key) {
+              <tr>
+                <td>{{ line.label }}</td>
+                <td class="num">{{ formatMoney(line.amount) }}</td>
+              </tr>
+            }
+            <tr class="total-row">
+              <td>Estimated total (federal + NIIT + state)</td>
+              <td class="num">{{ formatMoney(estimate.estimatedTotalTax) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        @if (!estimate.profileComplete) {
+          <p class="small">
+            Profile incomplete — federal/state tax lines show $0 because
+            no bracket math is possible without filing status and income.
+            The realized gains above are still exact.
+          </p>
+        }
+        @if (estimate.carryforwardOut.shortTermLoss > 0 || estimate.carryforwardOut.longTermLoss > 0) {
+          <p class="small">
+            Loss carryforward to next year: short-term
+            {{ formatMoney(estimate.carryforwardOut.shortTermLoss) }},
+            long-term {{ formatMoney(estimate.carryforwardOut.longTermLoss) }}
+            (after the ${{ estimate.lossDeductedThisYear > 0 ? '3,000' : '' }}
+            deduction of {{ formatMoney(estimate.lossDeductedThisYear) }} this year).
+          </p>
+        }
+      </section>
+    }
+
+    @if (washSales(); as wash) {
+      <section aria-label="Wash sales" class="card">
+        <h2 i18n>Wash-sale warnings</h2>
+        @if (wash.adjustments.length === 0) {
+          <p>No wash sales detected in {{ year() }} for securities.</p>
+        }
+        @for (adjustment of wash.adjustments; track adjustment.id) {
+          <p class="wash-row">
+            @if (adjustment.isPermanentLoss) {
+              <span class="badge badge-permanent">⚠ PERMANENTLY LOST — IRA</span>
+            } @else {
+              <span class="badge">DEFERRED</span>
+            }
+            Loss of {{ formatMoney(adjustment.disallowedAmount) }}
+            @if (adjustment.isPermanentLoss) {
+              was disallowed permanently because the replacement buy was
+              in a retirement account (Rev. Rul. 2008-5). It is not added
+              to any basis.
+            } @else {
+              was deferred into the basis of the replacement lot
+              ({{ formatMoney(adjustment.basisAddedToReplacement) }} added).
+            }
+          </p>
+        }
+        @if (wash.wouldBeAdjustments.length > 0) {
+          <h3 i18n>Crypto — would-be wash sales (warning only)</h3>
+          <p class="small">
+            Under current law the wash-sale rule does not apply to crypto.
+            If the pending digital-asset wash-sale bill (H.R. 10357,
+            passed House Ways &amp; Means in September 2026, not law as of
+            December 2026) is enacted as reported, these loss sales would
+            have been wash sales:
+          </p>
+          @for (adjustment of wash.wouldBeAdjustments; track adjustment.id) {
+            <p class="wash-row">
+              <span class="badge">WOULD-BE</span>
+              Loss of {{ formatMoney(adjustment.disallowedAmount) }} would
+              have been disallowed.
+            </p>
+          }
+        }
+      </section>
+    }
+
+    <section aria-label="Dispositions" class="card">
+      <h2 i18n>Dispositions ({{ year() }})</h2>
+      @if (dispositions().length === 0) {
+        <p>No dispositions recorded for {{ year() }} yet.</p>
+      } @else {
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Asset</th>
+              <th class="num">Qty</th>
+              <th class="num">Proceeds</th>
+              <th class="num">Basis</th>
+              <th>Result</th>
+              <th>Form 8949</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (disposition of dispositions(); track disposition.id) {
+              <tr>
+                <td>{{ formatDate(disposition.disposedAt) }}</td>
+                <td>
+                  {{ disposition.assetKey }}
+                  <span class="small">({{ disposition.assetKind }})</span>
+                </td>
+                <td class="num">{{ disposition.quantity }}</td>
+                <td class="num">{{ formatMoney(disposition.proceeds) }}</td>
+                <td class="num">{{ formatMoney(disposition.basis) }}</td>
+                <td>
+                  {{ formatSigned(disposition.gainLoss) }}
+                  @if (disposition.washDisallowed > 0) {
+                    <span class="small">
+                      — includes {{ formatMoney(disposition.washDisallowed) }}
+                      wash-sale disallowance (code W)
+                    </span>
+                  }
+                  @if (disposition.hasUnmatchedQuantity) {
+                    <span class="small">⚠ no matching buy lot found</span>
+                  }
+                </td>
+                <td>Category {{ disposition.form8949Category }}</td>
+                <td>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    (click)="onToggleElection(disposition)"
+                  >
+                    Choose lots
+                  </button>
+                </td>
+              </tr>
+              @if (electionDisposition()?.id === disposition.id) {
+                <tr>
+                  <td colspan="8">
+                    <p class="small">
+                      Specific identification: tick the lots to consume
+                      for this sale, in order. The election is recorded
+                      on the computation run. Unticked remainder falls
+                      back to FIFO.
+                    </p>
+                    @for (candidate of electionCandidates(); track candidate.id) {
+                      <div class="election-row">
+                        <mat-checkbox
+                          [checked]="electionSelected().has(candidate.id)"
+                          (change)="onToggleElectionLot(candidate.id, $event.checked)"
+                        >
+                          Lot {{ candidate.id }}
+                          @if (candidate.acquiredAt) {
+                            — acquired {{ formatDate(candidate.acquiredAt) }},
+                            basis {{ formatMoney(candidate.totalBasis) }},
+                            open {{ candidate.quantityOpen }}
+                          }
+                        </mat-checkbox>
+                      </div>
+                    }
+                    <button
+                      color="primary"
+                      mat-flat-button
+                      type="button"
+                      (click)="onApplyElection()"
+                    >
+                      Apply election and recompute
+                    </button>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+
+    <section aria-label="Lots nearing long-term" class="card">
+      <h2 i18n>Lots nearing the long-term boundary</h2>
+      @if (boundaryLots().length === 0) {
+        <p>
+          No open lots with unrealized gains flip to long-term in the
+          next 90 days.
+        </p>
+      } @else {
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Asset</th>
+              <th>Acquired</th>
+              <th>Becomes long-term</th>
+              <th class="num">Days left</th>
+              <th class="num">Unrealized</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (lot of boundaryLots(); track lot.id) {
+              <tr>
+                <td>{{ lot.assetKey }}</td>
+                <td>{{ formatDate(lot.acquiredAt) }}</td>
+                <td>{{ formatDate(lot.longTermDate) }}</td>
+                <td class="num">{{ lot.daysToLongTerm }}</td>
+                <td class="num">{{ formatSigned(lot.unrealizedGainLoss ?? 0) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="small">
+          Shown as information only — this is not advice to hold or sell.
+        </p>
+      }
+    </section>
+
+    <section aria-label="Open lots" class="card">
+      <h2 i18n>Open lots</h2>
+      @if (lots().length === 0) {
+        <p>No open lots. Buys, grid fills and staking receipts create lots automatically.</p>
+      } @else {
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Asset</th>
+              <th>Acquired</th>
+              <th class="num">Open qty</th>
+              <th class="num">Basis</th>
+              <th>Term today</th>
+              <th class="num">Unrealized</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (lot of lots(); track lot.id) {
+              <tr>
+                <td>{{ lot.assetKey }} <span class="small">({{ lot.source }})</span></td>
+                <td>{{ formatDate(lot.acquiredAt) }}</td>
+                <td class="num">{{ lot.quantityOpen }}</td>
+                <td class="num">{{ formatMoney(lot.totalBasis) }}</td>
+                <td>{{ lot.isLongTerm ? 'Long-term' : 'Short-term' }}</td>
+                <td class="num">
+                  @if (lot.unrealizedGainLoss !== null) {
+                    {{ formatSigned(lot.unrealizedGainLoss) }}
+                  } @else {
+                    — (no price)
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+</div>

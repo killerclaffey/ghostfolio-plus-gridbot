@@ -75,6 +75,11 @@ export const routes: Routes = [
       import('./pages/grid-bots/grid-bots-page.routes').then((m) => m.routes)
   },
   {
+    path: internalRoutes.tax.path,
+    loadChildren: () =>
+      import('./pages/tax/tax-page.routes').then((m) => m.routes)
+  },
+  {
     path: internalRoutes.home.path,
     loadChildren: () =>
       import('./pages/home/home-page.routes').then((m) => m.routes)

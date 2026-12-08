@@ -100,6 +100,7 @@ export class GfHeaderComponent implements OnChanges {
   protected hasPermissionForAuthToken: boolean;
   protected hasPermissionForSubscription: boolean;
   protected hasAccessToGridBots: boolean;
+  protected hasAccessToTax: boolean;
   protected hasPermissionToAccessAdminControl: boolean;
   protected hasPermissionToAccessAssistant: boolean;
   protected hasPermissionToAccessFearAndGreedIndex: boolean;
@@ -124,6 +125,7 @@ export class GfHeaderComponent implements OnChanges {
   protected readonly routerLinkPortfolio = internalRoutes.portfolio.routerLink;
   protected readonly routerLinkPricing = publicRoutes.pricing.routerLink;
   protected readonly routerLinkRegister = publicRoutes.register.routerLink;
+  protected readonly routerLinkTax = internalRoutes.tax.routerLink;
   protected readonly routerLinkResources = publicRoutes.resources.routerLink;
 
   private readonly dataService = inject(DataService);
@@ -177,6 +179,8 @@ export class GfHeaderComponent implements OnChanges {
 
   public ngOnChanges() {
     this.hasAccessToGridBots =
+      this.user()?.settings?.isExperimentalFeatures === true;
+    this.hasAccessToTax =
       this.user()?.settings?.isExperimentalFeatures === true;
 
     this.hasFilters = this.userService.hasFilters();
