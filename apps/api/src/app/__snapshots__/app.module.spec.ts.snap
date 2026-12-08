@@ -964,6 +964,18 @@ exports[`AppModule should keep the security of each route 1`] = `
     ],
     "interceptors": [],
   },
+  "GET /tax/report/8949": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /tax/report/income": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
   "GET /tax/summary": {
     "guards": [
       "AuthGuard('jwt')",
