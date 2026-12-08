@@ -1,0 +1,185 @@
+<h1 i18n mat-dialog-title>Import Pionex export</h1>
+<div class="py-3" mat-dialog-content>
+  <p i18n>
+    Drop a Pionex export ZIP or CSV files. The raw trading details file is
+    imported; the aggregated trading.csv rollup is only used when no raw file
+    is present, so fills are never double-counted. Re-importing the same file
+    adds nothing twice.
+  </p>
+
+  <gf-file-drop-area
+    [fileFormats]="fileFormats"
+    [isLoading]="isImporting()"
+    loadingText="Importing…"
+    (fileSelected)="onFileSelected($event)"
+  />
+
+  @if (files().length > 0) {
+    <ul class="file-list">
+      @for (file of files(); track file.name) {
+        <li>
+          <span>{{ file.name }}</span>
+          <button
+            i18n
+            mat-button
+            type="button"
+            [disabled]="isImporting()"
+            (click)="onRemoveFile(file)"
+          >
+            Remove
+          </button>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (errorMessage(); as errorMessage) {
+    <p class="notice notice-error" role="alert">{{ errorMessage }}</p>
+  }
+
+  @if (result(); as result) {
+    <div class="import-result">
+      <h2 i18n>Import result</h2>
+      <p class="result-headline">
+        <strong>{{ result.imported }}</strong>
+        <span i18n>new fills imported</span> ·
+        <strong>{{ result.duplicates }}</strong>
+        <span i18n>duplicates skipped</span> ·
+        <strong>{{ result.totalFills }}</strong>
+        <span i18n>fills in total</span>
+      </p>
+
+      @if (result.aggregated) {
+        <p class="notice" role="note">
+          <span i18n>
+            Only the aggregated rollup (trading.csv) was found, so the fills
+            were imported from merged rollup rows rather than the raw trading
+            details.
+          </span>
+        </p>
+      }
+
+      <dl class="result-details">
+        <div>
+          <dt i18n>Rows seen</dt>
+          <dd>{{ result.rowsSeen }}</dd>
+        </div>
+        @if (result.dateRange.from) {
+          <div>
+            <dt i18n>Date range</dt>
+            <dd>
+              {{ result.dateRange.from | date: 'yyyy-MM-dd' }} –
+              {{ result.dateRange.to | date: 'yyyy-MM-dd' }}
+            </dd>
+          </div>
+        }
+        <div>
+          <dt i18n>Fees in this file (per currency)</dt>
+          <dd>
+            @for (fee of result.feesByAsset; track fee.feeAsset) {
+              <span class="fee-entry">
+                {{ formatFee(fee.totalFees) }} {{ fee.feeAsset ?? '—' }}
+              </span>
+            } @empty {
+              <span i18n>None</span>
+            }
+          </dd>
+        </div>
+      </dl>
+
+      <h3 i18n>Files</h3>
+      <ul>
+        @for (file of result.files; track file.fileName) {
+          <li>
+            {{ file.fileName }} —
+            @if (file.format === 'raw') {
+              <span i18n>raw trading details</span>
+            } @else if (file.format === 'rollup') {
+              <span i18n>aggregated rollup</span>
+            } @else {
+              <span i18n>not a trading file</span>
+            }
+            · {{ file.rowsSeen }} <span i18n>rows</span> ·
+            @if (file.used) {
+              <strong i18n>imported</strong>
+            } @else {
+              <span i18n>not imported</span>
+            }
+          </li>
+        }
+      </ul>
+
+      @if (result.skipped.length > 0) {
+        <h3 i18n>Skipped</h3>
+        <ul>
+          @for (skip of result.skipped; track skip.reason) {
+            <li>
+              @switch (skip.reason) {
+                @case ('canceled') {
+                  <span i18n>Canceled orders (not fills)</span>
+                }
+                @case ('aggregated-rollup-not-imported') {
+                  <span i18n>Aggregated rollup file(s), raw file used instead</span>
+                }
+                @case ('unrecognized-state') {
+                  <span i18n>Rows with an unrecognized order state</span>
+                }
+                @case ('missing-state') {
+                  <span i18n>Rows without an order state</span>
+                }
+                @case ('invalid-row') {
+                  <span i18n>Rows that could not be parsed</span>
+                }
+                @default {
+                  {{ skip.reason }}
+                }
+              }
+              : {{ skip.count }}
+            </li>
+          }
+        </ul>
+      }
+
+      @if (result.unassignedSymbols.length > 0) {
+        <p class="notice" role="note">
+          <span i18n>
+            Fills for these pairs were stored without a bot, because no
+            matching grid bot exists:
+          </span>
+          {{ result.unassignedSymbols.join(', ') }}
+        </p>
+      }
+
+      @if (result.nonBotSymbols.length > 0) {
+        <p class="notice" role="note">
+          <span i18n>
+            These pairs look like manual account operations (for example
+            currency conversions), not bot trades; their fills were stored
+            unassigned:
+          </span>
+          {{ result.nonBotSymbols.join(', ') }}
+        </p>
+      }
+
+      @if (result.unseenValues.length > 0) {
+        <p class="notice" role="note">
+          <span i18n>Values not seen before in Pionex exports:</span>
+          {{ result.unseenValues.join(', ') }}
+        </p>
+      }
+    </div>
+  }
+</div>
+<div mat-dialog-actions>
+  <button i18n mat-button type="button" (click)="onCancel()">Close</button>
+  <button
+    color="primary"
+    i18n
+    mat-flat-button
+    type="button"
+    [disabled]="files().length === 0 || isImporting()"
+    (click)="onImport()"
+  >
+    Import
+  </button>
+</div>

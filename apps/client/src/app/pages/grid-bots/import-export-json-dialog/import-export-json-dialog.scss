@@ -1,0 +1,27 @@
+:host {
+  display: block;
+  font-size: 1rem; // 16px body text
+
+  textarea {
+    font-family: monospace;
+    font-size: 0.8125rem; // 13px floor
+  }
+
+  .notice {
+    border: 1px solid currentColor;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .import-result {
+    h2 {
+      font-size: 1.25rem;
+    }
+
+    h3 {
+      font-size: 1rem;
+      margin-top: 1rem;
+    }
+  }
+}

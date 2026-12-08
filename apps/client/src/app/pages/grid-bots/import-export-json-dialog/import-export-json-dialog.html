@@ -1,0 +1,74 @@
+<h1 i18n mat-dialog-title>Import / Export JSON</h1>
+<div class="py-3" mat-dialog-content>
+  <p i18n>
+    This is the backup format of the standalone Grid Bot Command Center. The
+    text below is your current data in that format — copy it as a backup, or
+    paste a backup from the standalone tool and import it. Importing merges:
+    existing bots are updated field by field, check-ins are added or updated
+    by date, and nothing already in Ghostfolio is ever deleted by an import.
+  </p>
+
+  <mat-form-field appearance="outline" class="w-100">
+    <mat-label i18n>JSON</mat-label>
+    <textarea
+      matInput
+      rows="14"
+      [(ngModel)]="jsonText"
+      (keydown.enter)="$event.stopPropagation()"
+    ></textarea>
+  </mat-form-field>
+
+  @if (errorMessage(); as errorMessage) {
+    <p class="notice" role="alert">{{ errorMessage }}</p>
+  }
+
+  @if (importResult(); as result) {
+    <div class="import-result">
+      <h2 i18n>Import result</h2>
+      <ul>
+        <li>
+          <span i18n>Bots created</span>: {{ result.botsCreated }} ·
+          <span i18n>Bots updated</span>: {{ result.botsUpdated }}
+        </li>
+        <li>
+          <span i18n>Check-ins added</span>: {{ result.snapshotsAdded }} ·
+          <span i18n>Check-ins updated</span>: {{ result.snapshotsUpdated }}
+        </li>
+        <li>
+          <span i18n>Fills added</span>: {{ result.fillsAdded }} ·
+          <span i18n>Duplicate fills skipped</span>: {{ result.fillsDuplicates }}
+        </li>
+      </ul>
+      @if (result.warnings.length > 0) {
+        <h3 i18n>Warnings</h3>
+        <ul>
+          @for (warning of result.warnings; track warning) {
+            <li>{{ warning }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</div>
+<div mat-dialog-actions>
+  <button i18n mat-button type="button" (click)="onCancel()">Close</button>
+  <button
+    i18n
+    mat-button
+    type="button"
+    [disabled]="isBusy() || !jsonText"
+    (click)="onCopy()"
+  >
+    Copy JSON
+  </button>
+  <button
+    color="primary"
+    i18n
+    mat-flat-button
+    type="button"
+    [disabled]="isBusy() || !jsonText"
+    (click)="onImport()"
+  >
+    Import
+  </button>
+</div>

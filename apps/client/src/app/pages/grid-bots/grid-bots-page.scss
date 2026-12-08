@@ -5,11 +5,19 @@
   .page-header {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     justify-content: space-between;
     margin-bottom: 1rem;
 
     button {
       min-height: 44px;
+    }
+
+    .page-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
     }
   }
 
@@ -53,5 +61,56 @@
     display: grid;
     gap: 1.5rem;
     grid-template-columns: 1fr;
+  }
+
+  .kpi-sub {
+    .fee-entry + .fee-entry {
+      margin-left: 0.5rem;
+    }
+  }
+
+  .snapshot-logs {
+    margin-top: 2rem;
+
+    .snapshot-log {
+      margin-bottom: 1.5rem;
+
+      .table-scroll {
+        overflow-x: auto;
+      }
+
+      table {
+        border-collapse: collapse;
+        min-width: 44rem;
+        width: 100%;
+
+        th,
+        td {
+          border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+          padding: 0.5rem 0.75rem;
+          text-align: left;
+          vertical-align: top;
+        }
+
+        th {
+          font-size: 0.8125rem; // 13px floor
+          font-weight: 700;
+          letter-spacing: 0.03em;
+          text-transform: uppercase;
+        }
+
+        .numeric {
+          text-align: right;
+        }
+
+        .actions {
+          white-space: nowrap;
+
+          button {
+            min-height: 44px;
+          }
+        }
+      }
+    }
   }
 }
