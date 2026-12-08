@@ -1,16 +1,28 @@
 import { PrismaService } from '@ghostfolio/api/services/prisma/prisma.service';
-import { CreateGridBotDto, UpdateGridBotDto } from '@ghostfolio/common/dtos';
+import {
+  CreateGridBotDto,
+  CreateGridBotSnapshotDto,
+  UpdateGridBotDto,
+  UpdateGridBotSnapshotDto
+} from '@ghostfolio/common/dtos';
 import {
   getDaysActive,
-  getNetGridStepPercent
+  getNetGridStepPercent,
+  getSnapshotsWithPeriodDeltas
 } from '@ghostfolio/common/grid-bot-helper';
 import {
+  GridBotFillsResponse,
   GridBotItem,
+  GridBotSnapshotWithDeltas,
   GridBotsSummaryResponse
 } from '@ghostfolio/common/interfaces';
 
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { GridBot } from '@prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable
+} from '@nestjs/common';
+import { GridBot, GridBotSnapshot } from '@prisma/client';
 
 @Injectable()
 export class GridBotsService {
@@ -71,6 +83,165 @@ export class GridBotsService {
     });
   }
 
+  public async createSnapshot({
+    data,
+    gridBotId,
+    userId
+  }: {
+    data: CreateGridBotSnapshotDto;
+    gridBotId: string;
+    userId: string;
+  }): Promise<GridBotSnapshot | null> {
+    const gridBot = await this.getGridBot({ id: gridBotId, userId });
+
+    if (!gridBot) {
+      return null;
+    }
+
+    const date = toUtcDay(data.date);
+    const existing = await this.prismaService.gridBotSnapshot.findFirst({
+      where: { date, gridBotId }
+    });
+
+    if (existing) {
+      throw new ConflictException(
+        'A snapshot already exists for this bot on this date'
+      );
+    }
+
+    return this.prismaService.gridBotSnapshot.create({
+      data: {
+        cumulativeGridProfit: data.cumulativeGridProfit,
+        date,
+        equityValue: data.equityValue,
+        gridBotId,
+        notes: data.notes,
+        totalArbitrages: data.totalArbitrages,
+        truePnl: data.truePnl,
+        userId
+      }
+    });
+  }
+
+  public async deleteSnapshot({
+    snapshotId,
+    userId
+  }: {
+    snapshotId: string;
+    userId: string;
+  }): Promise<GridBotSnapshot | null> {
+    const snapshot = await this.prismaService.gridBotSnapshot.findFirst({
+      where: { id: snapshotId, userId }
+    });
+
+    if (!snapshot) {
+      return null;
+    }
+
+    return this.prismaService.gridBotSnapshot.delete({
+      where: { id: snapshotId }
+    });
+  }
+
+  public async getFills({
+    gridBotId,
+    skip = 0,
+    take = 50,
+    userId
+  }: {
+    gridBotId: string;
+    skip?: number;
+    take?: number;
+    userId: string;
+  }): Promise<GridBotFillsResponse | null> {
+    const gridBot = await this.getGridBot({ id: gridBotId, userId });
+
+    if (!gridBot) {
+      return null;
+    }
+
+    const [fills, total] = await Promise.all([
+      this.prismaService.gridBotTradeFill.findMany({
+        orderBy: { tradedAt: 'desc' },
+        skip,
+        take,
+        where: { gridBotId, userId }
+      }),
+      this.prismaService.gridBotTradeFill.count({
+        where: { gridBotId, userId }
+      })
+    ]);
+
+    return { fills, total };
+  }
+
+  public async getSnapshots({
+    gridBotId,
+    userId
+  }: {
+    gridBotId: string;
+    userId: string;
+  }): Promise<GridBotSnapshotWithDeltas[] | null> {
+    const gridBot = await this.getGridBot({ id: gridBotId, userId });
+
+    if (!gridBot) {
+      return null;
+    }
+
+    const snapshots = await this.prismaService.gridBotSnapshot.findMany({
+      orderBy: { date: 'asc' },
+      where: { gridBotId, userId }
+    });
+
+    return getSnapshotsWithPeriodDeltas(snapshots);
+  }
+
+  public async updateSnapshot({
+    data,
+    snapshotId,
+    userId
+  }: {
+    data: UpdateGridBotSnapshotDto;
+    snapshotId: string;
+    userId: string;
+  }): Promise<GridBotSnapshot | null> {
+    const snapshot = await this.prismaService.gridBotSnapshot.findFirst({
+      where: { id: snapshotId, userId }
+    });
+
+    if (!snapshot) {
+      return null;
+    }
+
+    if (data.date) {
+      const date = toUtcDay(data.date);
+
+      if (date.getTime() !== snapshot.date.getTime()) {
+        const conflicting = await this.prismaService.gridBotSnapshot.findFirst({
+          where: { date, gridBotId: snapshot.gridBotId }
+        });
+
+        if (conflicting) {
+          throw new ConflictException(
+            'A snapshot already exists for this bot on this date'
+          );
+        }
+      }
+    }
+
+    return this.prismaService.gridBotSnapshot.update({
+      data: {
+        cumulativeGridProfit: data.cumulativeGridProfit,
+        date: data.date ? toUtcDay(data.date) : undefined,
+        equityValue: data.equityValue,
+        notes: data.notes,
+        totalArbitrages: data.totalArbitrages,
+        truePnl: data.truePnl
+      },
+      where: { id: snapshotId }
+    });
+  }
+
   public async getGridBot({
     id,
     userId
@@ -113,7 +284,7 @@ export class GridBotsService {
   }: {
     userId: string;
   }): Promise<GridBotsSummaryResponse> {
-    const [gridBots, fillsAggregate] = await Promise.all([
+    const [gridBots, fillsAggregate, feesGrouped] = await Promise.all([
       this.prismaService.gridBot.findMany({
         include: {
           _count: { select: { fills: true } },
@@ -128,6 +299,12 @@ export class GridBotsService {
       this.prismaService.gridBotTradeFill.aggregate({
         _count: true,
         _sum: { fee: true },
+        where: { userId }
+      }),
+      this.prismaService.gridBotTradeFill.groupBy({
+        _sum: { fee: true },
+        by: ['feeAsset'],
+        orderBy: { feeAsset: 'asc' },
         where: { userId }
       })
     ]);
@@ -178,6 +355,9 @@ export class GridBotsService {
     return {
       bots,
       combinedGridProfit,
+      feesByAsset: feesGrouped.map(({ _sum, feeAsset }) => {
+        return { feeAsset, totalFees: _sum.fee ?? 0 };
+      }),
       totalArbitrages,
       totalCashInvested,
       totalFeesPaid: fillsAggregate._sum.fee ?? 0,
@@ -245,4 +425,16 @@ export class GridBotsService {
       );
     }
   }
+}
+
+/**
+ * Snapshots are day-granular (one check-in per bot per day), so the
+ * stored date is normalized to UTC midnight: uniqueness per
+ * (bot, day) and the period deltas then work in whole days.
+ */
+function toUtcDay(value: string): Date {
+  const date = new Date(value);
+  date.setUTCHours(0, 0, 0, 0);
+
+  return date;
 }

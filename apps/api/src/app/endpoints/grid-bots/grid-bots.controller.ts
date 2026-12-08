@@ -1,8 +1,18 @@
-import { CreateGridBotDto, UpdateGridBotDto } from '@ghostfolio/common/dtos';
+import {
+  CreateGridBotDto,
+  CreateGridBotSnapshotDto,
+  UpdateGridBotDto,
+  UpdateGridBotSnapshotDto
+} from '@ghostfolio/common/dtos';
 import {
   GridBotCandlesResponse,
+  GridBotFillsResponse,
+  GridBotJsonImportResponse,
+  GridBotLegacyState,
   GridBotsResponse,
-  GridBotsSummaryResponse
+  GridBotSnapshotsResponse,
+  GridBotsSummaryResponse,
+  PionexImportResponse
 } from '@ghostfolio/common/interfaces';
 import type { RequestWithUser } from '@ghostfolio/common/types';
 
@@ -18,16 +28,23 @@ import {
   Post,
   Put,
   Query,
-  UseGuards
+  UploadedFiles,
+  UseGuards,
+  UseInterceptors
 } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
-import { GridBot } from '@prisma/client';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { GridBot, GridBotSnapshot } from '@prisma/client';
 import { StatusCodes, getReasonPhrase } from 'http-status-codes';
 
 import { BinanceKlinesService } from './binance-klines.service';
 import { GetGridBotCandlesDto } from './get-grid-bot-candles.dto';
+import { GetGridBotFillsDto } from './get-grid-bot-fills.dto';
+import { GridBotLegacyService } from './grid-bot-legacy.service';
 import { GridBotsService } from './grid-bots.service';
+import { ImportGridBotJsonDto } from './import-grid-bot-json.dto';
+import { PionexImportService } from './pionex-import.service';
 
 @Controller('grid-bots')
 export class GridBotsController {
@@ -35,15 +52,15 @@ export class GridBotsController {
 
   public constructor(
     private readonly binanceKlinesService: BinanceKlinesService,
+    private readonly gridBotLegacyService: GridBotLegacyService,
     private readonly gridBotsService: GridBotsService,
+    private readonly pionexImportService: PionexImportService,
     @Inject(REQUEST) private readonly request: RequestWithUser
   ) {}
 
   @Post()
   @UseGuards(AuthGuard('jwt'))
-  public async createGridBot(
-    @Body() data: CreateGridBotDto
-  ): Promise<GridBot> {
+  public async createGridBot(@Body() data: CreateGridBotDto): Promise<GridBot> {
     return this.gridBotsService.createGridBot({
       data,
       userId: this.request.user.id
@@ -84,6 +101,158 @@ export class GridBotsController {
     return this.gridBotsService.getSummary({
       userId: this.request.user.id
     });
+  }
+
+  @Get('export/json')
+  @UseGuards(AuthGuard('jwt'))
+  public async exportJson(): Promise<GridBotLegacyState> {
+    return this.gridBotLegacyService.exportJson({
+      userId: this.request.user.id
+    });
+  }
+
+  @Post('import/json')
+  @UseGuards(AuthGuard('jwt'))
+  public async importJson(
+    @Body() data: ImportGridBotJsonDto
+  ): Promise<GridBotJsonImportResponse> {
+    return this.gridBotLegacyService.importJson({
+      state: data,
+      userId: this.request.user.id
+    });
+  }
+
+  @Post('import/pionex')
+  @UseGuards(AuthGuard('jwt'))
+  @UseInterceptors(
+    FilesInterceptor('files', 10, {
+      limits: { fileSize: 25 * 1024 * 1024 }
+    })
+  )
+  public async importPionex(
+    @UploadedFiles()
+    files: { buffer: Buffer; originalname: string }[]
+  ): Promise<PionexImportResponse> {
+    if (!files?.length) {
+      throw new HttpException(
+        getReasonPhrase(StatusCodes.BAD_REQUEST),
+        StatusCodes.BAD_REQUEST
+      );
+    }
+
+    return this.pionexImportService.importFiles({
+      files: files.map(({ buffer, originalname }) => {
+        return { buffer, fileName: originalname };
+      }),
+      userId: this.request.user.id
+    });
+  }
+
+  @Get(':id/fills')
+  @UseGuards(AuthGuard('jwt'))
+  public async getFills(
+    @Param('id') id: string,
+    @Query() { skip, take }: GetGridBotFillsDto
+  ): Promise<GridBotFillsResponse> {
+    const result = await this.gridBotsService.getFills({
+      gridBotId: id,
+      skip,
+      take,
+      userId: this.request.user.id
+    });
+
+    if (!result) {
+      throw new HttpException(
+        getReasonPhrase(StatusCodes.NOT_FOUND),
+        StatusCodes.NOT_FOUND
+      );
+    }
+
+    return result;
+  }
+
+  @Get(':id/snapshots')
+  @UseGuards(AuthGuard('jwt'))
+  public async getSnapshots(
+    @Param('id') id: string
+  ): Promise<GridBotSnapshotsResponse> {
+    const snapshots = await this.gridBotsService.getSnapshots({
+      gridBotId: id,
+      userId: this.request.user.id
+    });
+
+    if (!snapshots) {
+      throw new HttpException(
+        getReasonPhrase(StatusCodes.NOT_FOUND),
+        StatusCodes.NOT_FOUND
+      );
+    }
+
+    return { snapshots };
+  }
+
+  @Post(':id/snapshots')
+  @UseGuards(AuthGuard('jwt'))
+  public async createSnapshot(
+    @Body() data: CreateGridBotSnapshotDto,
+    @Param('id') id: string
+  ): Promise<GridBotSnapshot> {
+    const snapshot = await this.gridBotsService.createSnapshot({
+      data,
+      gridBotId: id,
+      userId: this.request.user.id
+    });
+
+    if (!snapshot) {
+      throw new HttpException(
+        getReasonPhrase(StatusCodes.NOT_FOUND),
+        StatusCodes.NOT_FOUND
+      );
+    }
+
+    return snapshot;
+  }
+
+  @Put('snapshots/:snapshotId')
+  @UseGuards(AuthGuard('jwt'))
+  public async updateSnapshot(
+    @Body() data: UpdateGridBotSnapshotDto,
+    @Param('snapshotId') snapshotId: string
+  ): Promise<GridBotSnapshot> {
+    const snapshot = await this.gridBotsService.updateSnapshot({
+      data,
+      snapshotId,
+      userId: this.request.user.id
+    });
+
+    if (!snapshot) {
+      throw new HttpException(
+        getReasonPhrase(StatusCodes.NOT_FOUND),
+        StatusCodes.NOT_FOUND
+      );
+    }
+
+    return snapshot;
+  }
+
+  @Delete('snapshots/:snapshotId')
+  @UseGuards(AuthGuard('jwt'))
+  public async deleteSnapshot(
+    @Param('snapshotId') snapshotId: string
+  ): Promise<GridBotSnapshot> {
+    const snapshot = await this.gridBotsService.deleteSnapshot({
+      snapshotId,
+      userId: this.request.user.id
+    });
+
+    if (!snapshot) {
+      throw new HttpException(
+        getReasonPhrase(StatusCodes.NOT_FOUND),
+        StatusCodes.NOT_FOUND
+      );
+    }
+
+    return snapshot;
   }
 
   @Get(':id/candles')
