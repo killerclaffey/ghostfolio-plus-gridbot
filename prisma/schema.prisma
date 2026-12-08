@@ -35,19 +35,21 @@ model Access {
 }
 
 model Account {
-  activities Order[]
-  balances   AccountBalance[]
-  comment    String?
-  createdAt  DateTime         @default(now())
-  currency   String?
-  id         String           @default(uuid())
-  name       String?
-  platform   Platform?        @relation(fields: [platformId], references: [id])
-  platformId String?
-  tags       TagsOnAccounts[]
-  updatedAt  DateTime         @updatedAt
-  user       User             @relation(fields: [userId], onDelete: Cascade, references: [id])
-  userId     String
+  activities     Order[]
+  balances       AccountBalance[]
+  comment        String?
+  createdAt      DateTime         @default(now())
+  currency       String?
+  id             String           @default(uuid())
+  isRetirement   Boolean          @default(false)
+  name           String?
+  platform       Platform?        @relation(fields: [platformId], references: [id])
+  platformId     String?
+  tags           TagsOnAccounts[]
+  taxAccountKind String?
+  updatedAt      DateTime         @updatedAt
+  user           User             @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId         String
 
   @@id([id, userId])
   @@index([currency])
@@ -382,28 +384,177 @@ model TagsOnAccounts {
   @@index([tagId])
 }
 
+model TaxCarryforward {
+  createdAt      DateTime @default(now())
+  id             String   @id @default(uuid())
+  longTermLoss   Float    @default(0)
+  shortTermLoss  Float    @default(0)
+  taxYear        Int
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId         String
+
+  @@unique([userId, taxYear])
+  @@index([userId])
+}
+
+model TaxComputationRun {
+  createdAt    DateTime            @default(now())
+  elections    Json?
+  id           String              @id @default(uuid())
+  method       String
+  rulesVersion String
+  status       String
+  summary      Json?
+  taxYear      Int
+  user         User                @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId       String
+  dispositions TaxDisposition[]
+  washSales    TaxWashSaleAdjustment[]
+
+  @@index([userId, taxYear])
+}
+
+model TaxDisposition {
+  accountId        String?
+  adjustmentAmount Float                    @default(0)
+  adjustmentCode   String?
+  assetKey         String
+  assetKind        TaxAssetKind
+  basis            Float
+  createdAt        DateTime                 @default(now())
+  disposedAt       DateTime
+  form8949Category String
+  fragments        TaxDispositionFragment[]
+  gainLoss         Float
+  id               String                   @id @default(uuid())
+  isLongTerm       Boolean
+  proceeds         Float
+  quantity         Float
+  run              TaxComputationRun        @relation(fields: [runId], onDelete: Cascade, references: [id])
+  runId            String
+  source           String
+  sourceRefId      String?
+  user             User                     @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId           String
+  washSales        TaxWashSaleAdjustment[]
+
+  @@index([userId, disposedAt])
+  @@index([runId])
+}
+
+model TaxDispositionFragment {
+  basisUsed     Float
+  disposition   TaxDisposition @relation(fields: [dispositionId], onDelete: Cascade, references: [id])
+  dispositionId String
+  id            String         @id @default(uuid())
+  isLongTerm    Boolean
+  lot           TaxLot         @relation(fields: [lotId], onDelete: Cascade, references: [id])
+  lotId         String
+  quantity      Float
+  washDisallowed Float         @default(0)
+  washSales     TaxWashSaleAdjustment[]
+
+  @@index([dispositionId])
+  @@index([lotId])
+}
+
+model TaxIncomeEvent {
+  accountId   String?
+  assetKey    String
+  createdAt   DateTime @default(now())
+  fmvPerUnit  Float?
+  fmvTotal    Float?
+  id          String   @id @default(uuid())
+  kind        String
+  lotId       String?  @unique
+  occurredAt  DateTime
+  quantity    Float
+  sourceRefId String?
+  user        User     @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId      String
+
+  @@unique([userId, sourceRefId])
+  @@index([userId, occurredAt])
+}
+
+model TaxLot {
+  accountId               String?
+  acquiredAt              DateTime
+  assetKey                String
+  assetKind               TaxAssetKind
+  basisReportedToIrs      Boolean?
+  createdAt               DateTime                 @default(now())
+  currency                String                   @default("USD")
+  fragments               TaxDispositionFragment[]
+  holdingPeriodAdjustedAt DateTime?
+  id                      String                   @id @default(uuid())
+  quantityOpen            Float
+  quantityTotal           Float
+  source                  TaxLotSource
+  sourceRefId             String?
+  symbolProfileId         String?
+  totalBasis              Float
+  updatedAt               DateTime                 @updatedAt
+  user                    User                     @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId                  String
+  washSalesAsReplacement  TaxWashSaleAdjustment[]  @relation("washReplacementLot")
+
+  @@index([userId, assetKey, acquiredAt])
+  @@index([userId, accountId])
+}
+
+model TaxWashSaleAdjustment {
+  basisAddedToReplacement        Float
+  createdAt                      DateTime          @default(now())
+  disallowedAmount               Float
+  disposition                    TaxDisposition    @relation(fields: [dispositionId], onDelete: Cascade, references: [id])
+  dispositionId                  String
+  fragment                       TaxDispositionFragment @relation(fields: [fragmentId], onDelete: Cascade, references: [id])
+  fragmentId                     String
+  holdingPeriodTackedDays        Int               @default(0)
+  id                             String            @id @default(uuid())
+  isPermanentLoss                Boolean           @default(false)
+  replacementAccountIsRetirement Boolean           @default(false)
+  replacementLot                 TaxLot            @relation("washReplacementLot", fields: [replacementLotId], onDelete: Cascade, references: [id])
+  replacementLotId               String
+  run                            TaxComputationRun @relation(fields: [runId], onDelete: Cascade, references: [id])
+  runId                          String
+  user                           User              @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId                         String
+
+  @@index([userId])
+  @@index([dispositionId])
+}
+
 model User {
-  accessesGet   Access[]        @relation("accessGet")
-  accessesGive  Access[]        @relation("accessGive")
-  accessToken   String?
-  accounts      Account[]
-  activities    Order[]
-  analytics     Analytics?
-  apiKeys       ApiKey[]
-  authChallenge String?
-  authDevices   AuthDevice[]
-  createdAt     DateTime        @default(now())
-  gridBots      GridBot[]
-  id            String          @id @default(uuid())
-  provider      Provider        @default(ANONYMOUS)
-  role          Role            @default(USER)
-  settings      Settings?
-  subscriptions Subscription[]
-  tags          Tag[]
-  thirdPartyId  String?
-  updatedAt     DateTime        @updatedAt
-  watchlist     SymbolProfile[] @relation("UserWatchlist")
-  SymbolProfile SymbolProfile[]
+  accessesGet         Access[]        @relation("accessGet")
+  accessesGive        Access[]        @relation("accessGive")
+  accessToken         String?
+  accounts            Account[]
+  activities          Order[]
+  analytics           Analytics?
+  apiKeys             ApiKey[]
+  authChallenge       String?
+  authDevices         AuthDevice[]
+  createdAt           DateTime        @default(now())
+  gridBots            GridBot[]
+  id                  String          @id @default(uuid())
+  provider            Provider        @default(ANONYMOUS)
+  role                Role            @default(USER)
+  settings            Settings?
+  subscriptions       Subscription[]
+  tags                Tag[]
+  taxCarryforwards    TaxCarryforward[]
+  taxComputationRuns  TaxComputationRun[]
+  taxDispositions     TaxDisposition[]
+  taxIncomeEvents     TaxIncomeEvent[]
+  taxLots             TaxLot[]
+  taxWashAdjustments  TaxWashSaleAdjustment[]
+  thirdPartyId        String?
+  updatedAt           DateTime        @updatedAt
+  watchlist           SymbolProfile[] @relation("UserWatchlist")
+  SymbolProfile       SymbolProfile[]
 
   @@index([accessToken])
   @@index([createdAt])
@@ -461,6 +612,23 @@ enum DataSource {
 enum GridBotSpacing {
   ARITHMETIC
   GEOMETRIC
+}
+
+enum TaxAssetKind {
+  CRYPTO
+  FUND
+  SECURITY
+}
+
+enum TaxLotSource {
+  AIRDROP
+  GRID_FILL_BUY
+  MINING
+  OPENING_BALANCE
+  ORDER_BUY
+  STAKING_REWARD
+  TRANSFER_IN
+  WASH_REPLACEMENT
 }
 
 enum MarketDataState {
