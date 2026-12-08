@@ -196,7 +196,9 @@ describe('PortfolioCalculator', () => {
             currency: 'USD',
             id: accountId,
             name: 'USD',
+            isRetirement: false,
             platformId: null,
+            taxAccountKind: null,
             updatedAt: parseDate('2023-12-31'),
             userId: userDummyData.id
           }
@@ -377,7 +379,9 @@ describe('PortfolioCalculator', () => {
             currency: 'CHF',
             id: accountId,
             name: 'CHF',
+            isRetirement: false,
             platformId: null,
+            taxAccountKind: null,
             updatedAt: parseDate('2023-12-31'),
             userId: userDummyData.id
           }
@@ -511,7 +515,9 @@ describe('PortfolioCalculator', () => {
             currency: 'CHF',
             id: accountId,
             name: 'CHF',
+            isRetirement: false,
             platformId: null,
+            taxAccountKind: null,
             updatedAt: parseDate('2023-12-31'),
             userId: userDummyData.id
           }
