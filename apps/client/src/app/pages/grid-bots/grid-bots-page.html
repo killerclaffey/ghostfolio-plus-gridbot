@@ -139,6 +139,103 @@
       }
     </section>
 
+    <section class="trends">
+      <div class="trends-header">
+        <h2 i18n>Historical Performance &amp; Longitudinal Trends</h2>
+        <button
+          i18n
+          mat-stroked-button
+          type="button"
+          (click)="onLogCheckIn()"
+        >
+          + Log Monthly Check-In
+        </button>
+      </div>
+
+      <div
+        aria-label="Trend chart selection"
+        class="trend-switcher"
+        role="group"
+      >
+        <button
+          i18n
+          mat-stroked-button
+          type="button"
+          [class.active]="trendChart() === 'profit'"
+          (click)="onSelectTrendChart('profit')"
+        >
+          Cumulative Grid Profit
+        </button>
+        <button
+          i18n
+          mat-stroked-button
+          type="button"
+          [class.active]="trendChart() === 'velocity'"
+          (click)="onSelectTrendChart('velocity')"
+        >
+          Tx/Day Velocity
+        </button>
+        <button
+          i18n
+          mat-stroked-button
+          type="button"
+          [class.active]="trendChart() === 'equity'"
+          (click)="onSelectTrendChart('equity')"
+        >
+          Equity &amp; True PnL
+        </button>
+        <button
+          i18n
+          mat-stroked-button
+          type="button"
+          [class.active]="trendChart() === 'fills'"
+          (click)="onSelectTrendChart('fills')"
+        >
+          Monthly Transactions
+        </button>
+        <button
+          i18n
+          mat-stroked-button
+          type="button"
+          [class.active]="trendChart() === 'fees'"
+          (click)="onSelectTrendChart('fees')"
+        >
+          Monthly Fees Paid
+        </button>
+      </div>
+
+      @if (trendChartView(); as view) {
+        @if (view.emptyMessage) {
+          <p class="empty-state">{{ view.emptyMessage }}</p>
+        } @else {
+          <ul class="trend-legend">
+            @for (seriesItem of view.series; track seriesItem.label) {
+              <li>
+                <span
+                  aria-hidden="true"
+                  class="legend-swatch"
+                  [ngStyle]="getLegendSwatchStyle(seriesItem, view.chartType)"
+                ></span>
+                <span>{{ seriesItem.label }}</span>
+              </li>
+            }
+          </ul>
+          <gf-grid-bot-trends-chart
+            [ariaLabel]="view.ariaLabel"
+            [chartType]="view.chartType"
+            [labels]="view.labels"
+            [series]="view.series"
+            [spanGaps]="view.spanGaps"
+            [valuePrefix]="view.valuePrefix"
+            [xAxisType]="view.xAxisType"
+          />
+          @if (view.caption) {
+            <p class="trend-caption">{{ view.caption }}</p>
+          }
+        }
+      }
+    </section>
+
     <section class="snapshot-logs">
       <h2 i18n>Check-In &amp; Snapshot Log</h2>
       @for (gridBot of gridBots(); track gridBot.id) {
