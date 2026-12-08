@@ -6,6 +6,8 @@ import {
 } from '@ghostfolio/common/dtos';
 import {
   TaxDispositionsResponse,
+  TaxForm8949ReportResponse,
+  TaxIncomeReportResponse,
   TaxLotsResponse,
   TaxRecomputeResponse,
   TaxSummaryResponse,
@@ -31,6 +33,33 @@ export class TaxService {
   public fetchDispositions(year: number): Observable<TaxDispositionsResponse> {
     return this.http.get<TaxDispositionsResponse>(
       `/api/v1/tax/dispositions?year=${year}`
+    );
+  }
+
+  public downloadForm8949Csv(year: number): Observable<Blob> {
+    return this.http.get(`/api/v1/tax/report/8949?year=${year}&format=csv`, {
+      responseType: 'blob'
+    });
+  }
+
+  public downloadIncomeCsv(year: number): Observable<Blob> {
+    return this.http.get(
+      `/api/v1/tax/report/income?year=${year}&format=csv`,
+      { responseType: 'blob' }
+    );
+  }
+
+  public fetchForm8949Report(
+    year: number
+  ): Observable<TaxForm8949ReportResponse> {
+    return this.http.get<TaxForm8949ReportResponse>(
+      `/api/v1/tax/report/8949?year=${year}`
+    );
+  }
+
+  public fetchIncomeReport(year: number): Observable<TaxIncomeReportResponse> {
+    return this.http.get<TaxIncomeReportResponse>(
+      `/api/v1/tax/report/income?year=${year}`
     );
   }
 

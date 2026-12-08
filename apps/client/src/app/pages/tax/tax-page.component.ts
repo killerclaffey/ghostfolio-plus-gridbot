@@ -1,6 +1,8 @@
 import { TaxService } from '@ghostfolio/client/services/tax.service';
 import {
   TaxDispositionView,
+  TaxForm8949ReportResponse,
+  TaxIncomeReportResponse,
   TaxLotView,
   TaxSummaryResponse,
   TaxWashSalesResponse
@@ -24,7 +26,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 
 interface AccountFlagDraft {
   id: string;
@@ -58,12 +60,31 @@ export class GfTaxPageComponent implements OnInit {
   );
   protected readonly electionSelected = signal<Set<string>>(new Set());
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly estimateUnavailable = signal(false);
+  protected readonly form8949Report =
+    signal<TaxForm8949ReportResponse | null>(null);
+  protected readonly incomeReport = signal<TaxIncomeReportResponse | null>(
+    null
+  );
   protected readonly isLoading = signal(true);
   protected readonly lots = signal<TaxLotView[]>([]);
   protected readonly showSetup = signal(false);
   protected readonly summary = signal<TaxSummaryResponse | null>(null);
   protected readonly washSales = signal<TaxWashSalesResponse | null>(null);
   protected readonly year = signal(2026);
+  protected readonly yearOptions = (() => {
+    const current = new Date().getUTCFullYear();
+
+    return [current + 1, current, current - 1, current - 2];
+  })();
+
+  protected readonly visibleCategories = computed(() => {
+    return (
+      this.form8949Report()?.categories.filter((category) => {
+        return category.rows.length > 0;
+      }) ?? []
+    );
+  });
 
   // Tax profile form (bound with ngModel)
   protected cityTaxRatePct = 0;
@@ -105,28 +126,64 @@ export class GfTaxPageComponent implements OnInit {
   protected load() {
     this.isLoading.set(true);
     this.errorMessage.set(null);
+    const year = this.year();
 
+    // Each stream degrades independently: for a tax year without
+    // rules tables the planning estimate cannot be computed, but the
+    // return-prep reports (exact gains/losses) still load.
     forkJoin({
-      dispositions: this.taxService.fetchDispositions(this.year()),
-      lots: this.taxService.fetchLots(),
-      summary: this.taxService.fetchSummary(this.year()),
-      washSales: this.taxService.fetchWashSales(this.year())
+      dispositions: this.taxService.fetchDispositions(year).pipe(
+        catchError(() => {
+          return of({ dispositions: [] });
+        })
+      ),
+      form8949: this.taxService.fetchForm8949Report(year).pipe(
+        catchError(() => {
+          return of(null);
+        })
+      ),
+      income: this.taxService.fetchIncomeReport(year).pipe(
+        catchError(() => {
+          return of(null);
+        })
+      ),
+      lots: this.taxService.fetchLots().pipe(
+        catchError(() => {
+          return of({ lots: [] });
+        })
+      ),
+      summary: this.taxService.fetchSummary(year).pipe(
+        catchError(() => {
+          return of(null);
+        })
+      ),
+      washSales: this.taxService.fetchWashSales(year).pipe(
+        catchError(() => {
+          return of(null);
+        })
+      )
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         error: (error) => {
           this.isLoading.set(false);
           this.errorMessage.set(
-            error?.error?.message ??
-              'Could not load the tax estimate. If this is a new tax year, only 2026 rules are configured so far.'
+            error?.error?.message ?? 'Could not load the tax page.'
           );
         },
-        next: ({ dispositions, lots, summary, washSales }) => {
+        next: ({ dispositions, form8949, income, lots, summary, washSales }) => {
           this.dispositions.set(dispositions.dispositions);
+          this.form8949Report.set(form8949);
+          this.incomeReport.set(income);
           this.lots.set(lots.lots);
           this.summary.set(summary);
           this.washSales.set(washSales);
+          this.estimateUnavailable.set(summary === null);
           this.isLoading.set(false);
+
+          if (!summary) {
+            return;
+          }
 
           const profile = summary.profile;
 
@@ -158,6 +215,48 @@ export class GfTaxPageComponent implements OnInit {
           }
         }
       });
+  }
+
+  protected onYearChange(year: number) {
+    this.year.set(year);
+    this.load();
+  }
+
+  protected onDownload8949() {
+    this.taxService
+      .downloadForm8949Csv(this.year())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: () => {
+          this.errorMessage.set('Could not download the Form 8949 CSV.');
+        },
+        next: (blob) => {
+          this.downloadBlob(blob, `form-8949-${this.year()}.csv`);
+        }
+      });
+  }
+
+  protected onDownloadIncome() {
+    this.taxService
+      .downloadIncomeCsv(this.year())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: () => {
+          this.errorMessage.set('Could not download the income CSV.');
+        },
+        next: (blob) => {
+          this.downloadBlob(blob, `tax-income-${this.year()}.csv`);
+        }
+      });
+  }
+
+  private downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.download = filename;
+    anchor.href = url;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   protected onRecompute() {
