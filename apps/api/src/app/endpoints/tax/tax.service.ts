@@ -6,6 +6,8 @@ import {
 } from '@ghostfolio/common/dtos';
 import type {
   TaxDispositionsResponse,
+  TaxForm8949ReportResponse,
+  TaxIncomeReportResponse,
   TaxLotsResponse,
   TaxLotView,
   TaxProfile,
@@ -19,6 +21,14 @@ import {
   roundToCents,
   runTaxLotEngine
 } from '@ghostfolio/common/tax-helper';
+import {
+  buildForm8949Csv,
+  buildForm8949Report,
+  buildIncomeEventsCsv,
+  TaxForm8949ReportData,
+  TaxReportDispositionInput
+} from '@ghostfolio/common/tax-report';
+import { getTaxYearRules } from '@ghostfolio/common/tax-rules';
 
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { TaxIncomeEvent, TaxLot } from '@prisma/client';
@@ -274,7 +284,7 @@ export class TaxService {
           dispositionId: adjustment.dispositionId,
           id: adjustment.id,
           isPermanentLoss: adjustment.isPermanentLoss,
-          replacementAccountId: null,
+          replacementAccountId: adjustment.replacementAccountId,
           replacementAccountIsRetirement:
             adjustment.replacementAccountIsRetirement,
           replacementLotId: adjustment.replacementLotId
@@ -282,6 +292,342 @@ export class TaxService {
       }),
       wouldBeAdjustments
     };
+  }
+
+  /**
+   * Form 8949-style return-prep report for one tax year (plan §T.2
+   * Phase T2). Built per fragment from the current computation run;
+   * for a year without rules tables (no run can be persisted) it is
+   * built from an in-memory engine run instead — gains/losses stay
+   * exact, only the loss-limit application is reported unavailable.
+   */
+  public async getForm8949Report({
+    profile,
+    userId,
+    year
+  }: {
+    profile: TaxProfile;
+    userId: string;
+    year: number;
+  }): Promise<TaxForm8949ReportResponse> {
+    const { report, rulesVersion } = await this.buildForm8949ReportData({
+      profile,
+      userId,
+      year
+    });
+
+    return {
+      categories: report.categories.map((group) => {
+        return {
+          category: group.category,
+          description: group.description,
+          rows: group.rows.map((row) => {
+            return {
+              adjustmentAmount: row.adjustmentAmount,
+              adjustmentCodes: row.adjustmentCodes,
+              basis: row.basis,
+              category: row.category,
+              coverageAssumed: row.coverageAssumed,
+              dateAcquired: row.dateAcquired.toISOString(),
+              dateSold: row.dateSold.toISOString(),
+              description: row.description,
+              gainLoss: row.gainLoss,
+              isLongTerm: row.isLongTerm,
+              proceeds: row.proceeds
+            };
+          }),
+          totals: group.totals
+        };
+      }),
+      rulesAvailable: report.scheduleD.rulesAvailable,
+      rulesVersion,
+      scheduleD: report.scheduleD,
+      year
+    };
+  }
+
+  public async getForm8949Csv({
+    profile,
+    userId,
+    year
+  }: {
+    profile: TaxProfile;
+    userId: string;
+    year: number;
+  }): Promise<string> {
+    const { report } = await this.buildForm8949ReportData({
+      profile,
+      userId,
+      year
+    });
+
+    return buildForm8949Csv(report);
+  }
+
+  /**
+   * Per-event income schedule for one tax year: staking / airdrop /
+   * mining receipts from TaxIncomeEvent plus dividend / interest
+   * orders, each with its FMV. Unpriced receipts are listed and
+   * counted, never zero-filled.
+   */
+  public async getIncomeReport({
+    userId,
+    year
+  }: {
+    userId: string;
+    year: number;
+  }): Promise<TaxIncomeReportResponse> {
+    const rows = await this.getIncomeEventRows({ userId, year });
+    const totals = await this.taxLotEngineService.getIncomeTotals({
+      userId,
+      year
+    });
+
+    return {
+      events: rows.map((row) => {
+        return {
+          accountId: row.accountId,
+          assetKey: row.assetKey,
+          fmvPerUnit: row.fmvPerUnit,
+          fmvTotal: row.fmvTotal,
+          kind: row.kind,
+          occurredAt: row.occurredAt.toISOString(),
+          quantity: row.quantity
+        };
+      }),
+      totals: {
+        airdrop: roundToCents(totals.airdrop),
+        dividends: roundToCents(totals.dividends),
+        interest: roundToCents(totals.interest),
+        mining: roundToCents(totals.mining),
+        staking: roundToCents(totals.staking)
+      },
+      unpricedEventCount: totals.unpricedEventCount,
+      year
+    };
+  }
+
+  public async getIncomeCsv({
+    userId,
+    year
+  }: {
+    userId: string;
+    year: number;
+  }): Promise<string> {
+    const rows = await this.getIncomeEventRows({ userId, year });
+
+    return buildIncomeEventsCsv(rows);
+  }
+
+  private async buildForm8949ReportData({
+    profile,
+    userId,
+    year
+  }: {
+    profile: TaxProfile;
+    userId: string;
+    year: number;
+  }): Promise<{
+    report: TaxForm8949ReportData;
+    rulesVersion: string | null;
+  }> {
+    const rules = getTaxYearRules(year);
+    let run = await this.getCurrentRun({ userId, year });
+
+    if (!run && rules) {
+      const result = await this.taxLotEngineService.recompute({
+        profile,
+        userId,
+        year
+      });
+      run = result.run;
+    }
+
+    const carryforwardRow =
+      await this.prismaService.taxCarryforward.findUnique({
+        where: { userId_taxYear: { taxYear: year - 1, userId } }
+      });
+    const carryforwardIn = {
+      longTermLoss: carryforwardRow?.longTermLoss ?? 0,
+      shortTermLoss: carryforwardRow?.shortTermLoss ?? 0
+    };
+    const capitalLossLimit = rules
+      ? rules.capitalLossLimit[profile.filingStatus ?? 'SINGLE']
+      : null;
+
+    let inputs: TaxReportDispositionInput[] = [];
+
+    if (run) {
+      const dispositions =
+        await this.prismaService.taxDisposition.findMany({
+          include: { fragments: true },
+          orderBy: { disposedAt: 'asc' },
+          where: { runId: run.id }
+        });
+      const lotIds = [
+        ...new Set(
+          dispositions.flatMap((disposition) => {
+            return disposition.fragments.map((fragment) => fragment.lotId);
+          })
+        )
+      ];
+      const lots = lotIds.length
+        ? await this.prismaService.taxLot.findMany({
+            where: { id: { in: lotIds }, userId }
+          })
+        : [];
+      const lotById = new Map(
+        lots.map((lot) => {
+          return [lot.id, lot];
+        })
+      );
+
+      inputs = dispositions.map((disposition) => {
+        return {
+          accountId: disposition.accountId,
+          assetKey: disposition.assetKey,
+          assetKind: disposition.assetKind,
+          disposedAt: disposition.disposedAt,
+          fragments: disposition.fragments.map((fragment) => {
+            const lot = lotById.get(fragment.lotId);
+
+            return {
+              acquiredAt: lot?.acquiredAt ?? disposition.disposedAt,
+              basisReportedToIrs: lot?.basisReportedToIrs ?? null,
+              basisUsed: fragment.basisUsed,
+              isLongTerm: fragment.isLongTerm,
+              lotId: fragment.lotId,
+              quantity: fragment.quantity,
+              washDisallowed: fragment.washDisallowed
+            };
+          }),
+          proceeds: disposition.proceeds,
+          quantity: disposition.quantity,
+          source: disposition.source
+        };
+      });
+    } else {
+      // No rules tables for this year: no run can be persisted (the
+      // estimate needs tables), so build the report from an in-memory
+      // engine run over the full event history.
+      const events = await this.taxLotEngineService.collectEvents({
+        userId
+      });
+      const result = runTaxLotEngine({
+        cryptoWashSaleAppliesFrom: profile.cryptoWashSaleAppliesFrom
+          ? new Date(profile.cryptoWashSaleAppliesFrom)
+          : null,
+        events
+      });
+      const lotById = new Map(
+        result.lots.map((lot) => {
+          return [lot.id, lot];
+        })
+      );
+
+      inputs = result.dispositions
+        .filter((disposition) => {
+          return disposition.disposedAt.getUTCFullYear() === year;
+        })
+        .map((disposition) => {
+          return {
+            accountId: disposition.accountId,
+            assetKey: disposition.assetKey,
+            assetKind: disposition.assetKind,
+            disposedAt: disposition.disposedAt,
+            fragments: disposition.fragments.map((fragment) => {
+              const lot = lotById.get(fragment.lotId);
+
+              return {
+                acquiredAt: lot?.acquiredAt ?? disposition.disposedAt,
+                basisReportedToIrs: lot?.basisReportedToIrs ?? null,
+                basisUsed: fragment.basisUsed,
+                isLongTerm: fragment.isLongTerm,
+                lotId: fragment.lotId,
+                quantity: fragment.quantity,
+                washDisallowed: fragment.washDisallowed
+              };
+            }),
+            proceeds: disposition.proceeds,
+            quantity: disposition.quantity,
+            source: disposition.source
+          };
+        });
+    }
+
+    return {
+      report: buildForm8949Report({
+        capitalLossLimit,
+        carryforwardIn,
+        dispositions: inputs,
+        year
+      }),
+      rulesVersion: run?.rulesVersion ?? rules?.version ?? null
+    };
+  }
+
+  private async getIncomeEventRows({
+    userId,
+    year
+  }: {
+    userId: string;
+    year: number;
+  }): Promise<
+    {
+      accountId: string | null;
+      assetKey: string;
+      fmvPerUnit: number | null;
+      fmvTotal: number | null;
+      kind: string;
+      occurredAt: Date;
+      quantity: number;
+    }[]
+  > {
+    const start = new Date(Date.UTC(year, 0, 1));
+    const end = new Date(Date.UTC(year + 1, 0, 1));
+
+    const [incomeEvents, orders] = await Promise.all([
+      this.prismaService.taxIncomeEvent.findMany({
+        orderBy: { occurredAt: 'asc' },
+        where: { occurredAt: { gte: start, lt: end }, userId }
+      }),
+      this.prismaService.order.findMany({
+        include: { SymbolProfile: true },
+        orderBy: { date: 'asc' },
+        where: {
+          date: { gte: start, lt: end },
+          type: { in: ['DIVIDEND', 'INTEREST'] },
+          userId
+        }
+      })
+    ]);
+
+    return [
+      ...incomeEvents.map((event) => {
+        return {
+          accountId: event.accountId,
+          assetKey: event.assetKey,
+          fmvPerUnit: event.fmvPerUnit,
+          fmvTotal: event.fmvTotal,
+          kind: event.kind,
+          occurredAt: event.occurredAt,
+          quantity: event.quantity
+        };
+      }),
+      ...orders.map((order) => {
+        return {
+          accountId: order.accountId,
+          assetKey: order.SymbolProfile?.symbol ?? 'UNKNOWN',
+          fmvPerUnit: order.unitPrice,
+          fmvTotal: order.quantity * order.unitPrice - order.fee,
+          kind: order.type,
+          occurredAt: order.date,
+          quantity: order.quantity
+        };
+      })
+    ].sort((a, b) => {
+      return a.occurredAt.getTime() - b.occurredAt.getTime();
+    });
   }
 
   public async createIncomeEvent({

@@ -6,6 +6,8 @@ import {
 } from '@ghostfolio/common/dtos';
 import type {
   TaxDispositionsResponse,
+  TaxForm8949ReportResponse,
+  TaxIncomeReportResponse,
   TaxLotsResponse,
   TaxProfile,
   TaxRecomputeResponse,
@@ -24,12 +26,14 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UploadedFiles,
   UseGuards,
   UseInterceptors
 } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
+import type { Response } from 'express';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { StatusCodes, getReasonPhrase } from 'http-status-codes';
 
@@ -85,6 +89,66 @@ export class TaxController {
       profile: this.getTaxProfile(),
       userId: this.request.user.id,
       year: query.year ?? new Date().getUTCFullYear()
+    });
+  }
+
+  @Get('report/8949')
+  @UseGuards(AuthGuard('jwt'))
+  public async getForm8949Report(
+    @Query() query: GetTaxYearDto,
+    @Res({ passthrough: true }) response: Response
+  ): Promise<TaxForm8949ReportResponse | string> {
+    const year = query.year ?? new Date().getUTCFullYear();
+
+    if (query.format === 'csv') {
+      const csv = await this.taxService.getForm8949Csv({
+        profile: this.getTaxProfile(),
+        userId: this.request.user.id,
+        year
+      });
+
+      response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      response.setHeader(
+        'Content-Disposition',
+        `attachment; filename="form-8949-${year}.csv"`
+      );
+
+      return csv;
+    }
+
+    return this.taxService.getForm8949Report({
+      profile: this.getTaxProfile(),
+      userId: this.request.user.id,
+      year
+    });
+  }
+
+  @Get('report/income')
+  @UseGuards(AuthGuard('jwt'))
+  public async getIncomeReport(
+    @Query() query: GetTaxYearDto,
+    @Res({ passthrough: true }) response: Response
+  ): Promise<TaxIncomeReportResponse | string> {
+    const year = query.year ?? new Date().getUTCFullYear();
+
+    if (query.format === 'csv') {
+      const csv = await this.taxService.getIncomeCsv({
+        userId: this.request.user.id,
+        year
+      });
+
+      response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      response.setHeader(
+        'Content-Disposition',
+        `attachment; filename="tax-income-${year}.csv"`
+      );
+
+      return csv;
+    }
+
+    return this.taxService.getIncomeReport({
+      userId: this.request.user.id,
+      year
     });
   }
 
