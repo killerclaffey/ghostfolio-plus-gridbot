@@ -59,6 +59,14 @@ export interface TaxLotState {
   /** Days of holding period tacked on by wash sales (§1223(3)) */
   holdingPeriodTackedDays: number;
   id: string;
+  /**
+   * Basis at lot creation (event amount + buy fee), never mutated.
+   * Wash-sale adjustments change `totalBasis`; `initialBasis` is what
+   * a rebuild must feed back as the source event amount so re-running
+   * the engine reproduces the run (notably for opening-balance lots,
+   * whose source record is the materialized lot row itself).
+   */
+  initialBasis: number;
   quantityOpen: number;
   quantityTotal: number;
   source: string;
@@ -254,6 +262,10 @@ export function runTaxLotEngine({
         basisReportedToIrs: event.basisReportedToIrs ?? null,
         holdingPeriodTackedDays: 0,
         id: getTaxLotId(event),
+        initialBasis:
+          event.kind === 'BUY'
+            ? event.totalAmount + (event.fee ?? 0)
+            : event.totalAmount,
         quantityOpen: event.quantity,
         quantityTotal: event.quantity,
         source: event.source,
@@ -379,11 +391,13 @@ export function runTaxLotEngine({
   const wouldBeWashSales: TaxWashAdjustmentResult[] = [];
   const replacementUsedByLotId = new Map<string, number>();
 
-  for (const disposition of dispositions) {
-    if (disposition.gainLoss >= 0) {
-      continue;
-    }
+  for (let dispositionIndex = 0; dispositionIndex < dispositions.length; dispositionIndex++) {
+    const disposition = dispositions[dispositionIndex];
 
+    // §1091 applies per share, not per disposition: a disposition with
+    // a net gain can still contain a loss fragment that is washed, so
+    // there is deliberately no disposition-level gain gate here — the
+    // fragment-level loss test below decides.
     const isCrypto = disposition.assetKind === 'CRYPTO';
     const washApplies =
       !isCrypto ||
@@ -477,13 +491,64 @@ export function runTaxLotEngine({
           disposition.washDisallowed += disallowed;
 
           if (!isPermanentLoss) {
-            candidate.totalBasis += disallowed;
-            candidate.holdingPeriodTackedDays += tackedDays;
+            // The disallowed basis attaches to the matched replacement
+            // shares (§1091(d)). Shares of the replacement lot that were
+            // already sold in a later disposition carry their portion
+            // into that disposition's basis (and term, via tacking);
+            // the remainder stays with the shares still open. Without
+            // this, a later sale of the replacement lot would report a
+            // gain overstated by the full disallowed amount.
+            const perShare =
+              matchedShares > 0 ? disallowed / matchedShares : 0;
+            let sharesToPlace = matchedShares;
+            let basisToPlace = disallowed;
 
-            // If the replacement lot still has open shares, the added
-            // basis belongs to them; if it was fully sold already, the
-            // basis increase is recorded on the lot for audit and does
-            // not retroactively change that later disposition (v1).
+            for (
+              let laterIndex = dispositionIndex + 1;
+              laterIndex < dispositions.length;
+              laterIndex++
+            ) {
+              if (basisToPlace <= EPSILON || sharesToPlace <= EPSILON) {
+                break;
+              }
+
+              const later = dispositions[laterIndex];
+
+              for (const laterFragment of later.fragments) {
+                if (laterFragment.lotId !== candidate.id) {
+                  continue;
+                }
+
+                const shares = Math.min(
+                  laterFragment.quantity,
+                  sharesToPlace
+                );
+
+                if (shares <= EPSILON) {
+                  continue;
+                }
+
+                const basisPortion = perShare * shares;
+                laterFragment.basisUsed += basisPortion;
+                later.basis += basisPortion;
+                later.gainLoss -= basisPortion;
+
+                if (shares >= laterFragment.quantity - EPSILON) {
+                  laterFragment.isLongTerm = isLongTermHolding({
+                    acquiredAt: candidate.acquiredAt,
+                    disposedAt: later.disposedAt,
+                    holdingPeriodTackedDays:
+                      candidate.holdingPeriodTackedDays + tackedDays
+                  });
+                }
+
+                sharesToPlace -= shares;
+                basisToPlace -= basisPortion;
+              }
+            }
+
+            candidate.totalBasis += basisToPlace;
+            candidate.holdingPeriodTackedDays += tackedDays;
           }
         } else {
           wouldBeWashSales.push(adjustment);

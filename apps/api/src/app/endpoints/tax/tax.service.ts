@@ -442,6 +442,7 @@ export class TaxService {
         assetKind: data.assetKind as never,
         basisReportedToIrs: data.basisReportedToIrs,
         id,
+        originalBasis: data.totalBasis,
         quantityOpen: data.quantity,
         quantityTotal: data.quantity,
         source: 'OPENING_BALANCE',
@@ -535,11 +536,12 @@ export class TaxService {
       lot.quantityOpen > 0 ? lot.totalBasis / lot.quantityOpen : 0;
     const longTermDate = getLongTermDate({
       acquiredAt: lot.acquiredAt,
-      holdingPeriodTackedDays: 0
+      holdingPeriodTackedDays: lot.holdingPeriodTackedDays
     });
     const isLongTerm = isLongTermHolding({
       acquiredAt: lot.acquiredAt,
-      disposedAt: now
+      disposedAt: now,
+      holdingPeriodTackedDays: lot.holdingPeriodTackedDays
     });
 
     return {

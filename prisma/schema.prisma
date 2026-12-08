@@ -488,7 +488,9 @@ model TaxLot {
   currency                String                   @default("USD")
   fragments               TaxDispositionFragment[]
   holdingPeriodAdjustedAt DateTime?
+  holdingPeriodTackedDays Int                      @default(0)
   id                      String                   @id @default(uuid())
+  originalBasis           Float?
   quantityOpen            Float
   quantityTotal           Float
   source                  TaxLotSource
