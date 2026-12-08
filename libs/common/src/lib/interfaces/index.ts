@@ -20,6 +20,12 @@ import type { Filter } from './filter.interface';
 import type { FireCalculationCompleteEvent } from './fire-calculation-complete-event.interface';
 import type { FireWealth } from './fire-wealth.interface';
 import type { GridBotCandle } from './grid-bot-candle.interface';
+import type {
+  GridBotLegacyBotConfig,
+  GridBotLegacyCheckIn,
+  GridBotLegacyState,
+  GridBotLegacyTrade
+} from './grid-bot-legacy-state.interface';
 import type { HistoricalDataItem } from './historical-data-item.interface';
 import type { HoldingWithParents } from './holding-with-parents.interface';
 import type { Holding } from './holding.interface';
@@ -79,6 +85,21 @@ import type { DividendsResponse } from './responses/dividends-response.interface
 import type { ResponseError } from './responses/errors.interface';
 import type { ExchangeRateResponse } from './responses/exchange-rate-response.interface';
 import type { ExportResponse } from './responses/export-response.interface';
+import type {
+  GridBotCandlesResponse,
+  GridBotFeeTotal,
+  GridBotFillsResponse,
+  GridBotItem,
+  GridBotJsonImportResponse,
+  GridBotsResponse,
+  GridBotSnapshotsResponse,
+  GridBotSnapshotWithDeltas,
+  GridBotsSummaryResponse,
+  GridBotSummaryItem,
+  PionexImportFileInfo,
+  PionexImportResponse,
+  PionexImportSkipped
+} from './responses/grid-bots-response.interface';
 import type { HistoricalResponse } from './responses/historical-response.interface';
 import type { ImportResponse } from './responses/import-response.interface';
 import type { InfoResponse } from './responses/info-response.interface';
@@ -98,13 +119,6 @@ import type { PublicPortfolioResponse } from './responses/public-portfolio-respo
 import type { QuotesResponse } from './responses/quotes-response.interface';
 import type { RedeemCouponResponse } from './responses/redeem-coupon-response.interface';
 import type { SymbolResponse } from './responses/symbol-response.interface';
-import type {
-  GridBotCandlesResponse,
-  GridBotItem,
-  GridBotsResponse,
-  GridBotsSummaryResponse,
-  GridBotSummaryItem
-} from './responses/grid-bots-response.interface';
 import type { WatchlistResponse } from './responses/watchlist-response.interface';
 import type { RuleSettings } from './rule-settings.interface';
 import type { ScraperConfiguration } from './scraper-configuration.interface';
@@ -182,10 +196,22 @@ export {
   FireWealth,
   GridBotCandle,
   GridBotCandlesResponse,
+  GridBotLegacyBotConfig,
+  GridBotLegacyCheckIn,
+  GridBotLegacyState,
+  GridBotLegacyTrade,
+  GridBotFeeTotal,
+  GridBotFillsResponse,
   GridBotItem,
+  GridBotJsonImportResponse,
   GridBotsResponse,
+  GridBotSnapshotsResponse,
+  GridBotSnapshotWithDeltas,
   GridBotsSummaryResponse,
   GridBotSummaryItem,
+  PionexImportFileInfo,
+  PionexImportResponse,
+  PionexImportSkipped,
   HistoricalDataItem,
   HistoricalResponse,
   Holding,
