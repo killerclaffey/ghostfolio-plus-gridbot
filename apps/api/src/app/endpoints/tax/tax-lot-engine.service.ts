@@ -192,7 +192,11 @@ export class TaxLotEngineService {
         source: 'OPENING_BALANCE',
         sourceRefId: lot.sourceRefId ?? lot.id,
         symbolProfileId: lot.symbolProfileId,
-        totalAmount: lot.totalBasis
+        // The materialized row's totalBasis is the REMAINING basis
+        // after prior runs consumed part of the lot; the source event
+        // must be rebuilt from the original basis or every recompute
+        // would shrink the lot's basis again (run idempotency, §T.4).
+        totalAmount: lot.originalBasis ?? lot.totalBasis
       });
     }
 
@@ -356,6 +360,8 @@ export class TaxLotEngineService {
           basisReportedToIrs: lot.basisReportedToIrs,
           holdingPeriodAdjustedAt:
             lot.holdingPeriodTackedDays > 0 ? new Date() : null,
+          holdingPeriodTackedDays: lot.holdingPeriodTackedDays,
+          originalBasis: lot.initialBasis,
           quantityOpen: Math.max(0, lot.quantityOpen),
           quantityTotal: lot.quantityTotal,
           source: lot.source as TaxLotSource,

@@ -235,6 +235,52 @@ describe('TaxLotEngineService', () => {
     });
   });
 
+  it('rebuilds opening-lot events from originalBasis, not the remaining basis', async () => {
+    // Simulates the state after a first recompute consumed 5 of 10
+    // opening shares: the materialized row's totalBasis is the
+    // REMAINING basis (250). Feeding that back as the source event
+    // would halve the lot's basis on every recompute — the event must
+    // be rebuilt from originalBasis so runs are idempotent (§T.4).
+    const prismaService = {
+      account: { findMany: jest.fn().mockResolvedValue([]) },
+      gridBotTradeFill: { findMany: jest.fn().mockResolvedValue([]) },
+      order: { findMany: jest.fn().mockResolvedValue([]) },
+      taxIncomeEvent: { findMany: jest.fn().mockResolvedValue([]) },
+      taxLot: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            accountId: 'taxable-1',
+            acquiredAt: new Date('2024-06-01T00:00:00.000Z'),
+            assetKey: 'ACME',
+            assetKind: 'SECURITY',
+            basisReportedToIrs: false,
+            id: 'OPENING_BALANCE:opening-1',
+            originalBasis: 500,
+            quantityOpen: 5,
+            quantityTotal: 10,
+            source: 'OPENING_BALANCE',
+            sourceRefId: 'opening-1',
+            symbolProfileId: null,
+            totalBasis: 250
+          }
+        ])
+      }
+    };
+
+    const service = new TaxLotEngineService(
+      prismaService as unknown as PrismaService
+    );
+    const events = await service.collectEvents({ userId });
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      kind: 'BUY',
+      quantity: 10,
+      source: 'OPENING_BALANCE',
+      totalAmount: 500
+    });
+  });
+
   it('reports dividend income from orders in the year totals', async () => {
     const totals = await engineService.getIncomeTotals({
       userId,

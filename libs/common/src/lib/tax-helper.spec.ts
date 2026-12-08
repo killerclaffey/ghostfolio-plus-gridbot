@@ -233,6 +233,88 @@ describe('tax-helper', () => {
       expect(replacementLot?.holdingPeriodTackedDays).toBe(56);
     });
 
+    it('flows the deferred wash-sale basis into a later sale of the replacement lot', () => {
+      const result = runTaxLotEngine({
+        events: [
+          buy({
+            date: new Date('2026-01-05T00:00:00.000Z'),
+            sourceRefId: 'buy-1',
+            totalAmount: 500
+          }),
+          sell({
+            date: new Date('2026-03-02T00:00:00.000Z'),
+            sourceRefId: 'sell-1',
+            totalAmount: 400
+          }),
+          buy({
+            date: new Date('2026-03-20T00:00:00.000Z'),
+            sourceRefId: 'buy-2',
+            totalAmount: 420
+          }),
+          sell({
+            date: new Date('2026-04-01T00:00:00.000Z'),
+            sourceRefId: 'sell-2',
+            totalAmount: 600
+          })
+        ]
+      });
+
+      // The replacement lot's basis is 420 + 100 deferred = 520, so the
+      // later sale gains 600 − 520 = 80 (not 600 − 420 = 180)
+      const [, secondDisposition] = result.dispositions;
+      expect(secondDisposition.basis).toBe(520);
+      expect(secondDisposition.gainLoss).toBe(80);
+
+      const replacementLot = result.lots.find((lot) => {
+        return lot.id === 'ORDER_BUY:buy-2';
+      });
+      // initialBasis is the creation basis and is never mutated, so a
+      // rebuild can reproduce the run from source events
+      expect(replacementLot?.initialBasis).toBe(420);
+    });
+
+    it('wash-checks a loss fragment inside a net-gain disposition', () => {
+      const result = runTaxLotEngine({
+        events: [
+          buy({
+            date: new Date('2025-01-05T00:00:00.000Z'),
+            sourceRefId: 'buy-1',
+            totalAmount: 100
+          }),
+          buy({
+            date: new Date('2026-01-05T00:00:00.000Z'),
+            sourceRefId: 'buy-2',
+            totalAmount: 1000
+          }),
+          sell({
+            date: new Date('2026-03-02T00:00:00.000Z'),
+            quantity: 20,
+            sourceRefId: 'sell-1',
+            totalAmount: 1200
+          }),
+          buy({
+            date: new Date('2026-03-10T00:00:00.000Z'),
+            sourceRefId: 'buy-3',
+            totalAmount: 550
+          })
+        ]
+      });
+
+      // Fragments: +500 long-term (lot 1) and −400 short-term (lot 2).
+      // §1091 applies per share: the −400 fragment is washed by buy-3
+      // even though the disposition nets to a gain
+      const [disposition] = result.dispositions;
+      expect(result.washSaleAdjustments).toHaveLength(1);
+      expect(result.washSaleAdjustments[0].disallowedAmount).toBe(400);
+      expect(disposition.washDisallowed).toBe(400);
+      expect(disposition.gainLoss).toBe(500);
+
+      const replacementLot = result.lots.find((lot) => {
+        return lot.id === 'ORDER_BUY:buy-3';
+      });
+      expect(replacementLot?.totalBasis).toBe(950);
+    });
+
     it('disallows only the replaced portion of a partial wash sale', () => {
       const result = runTaxLotEngine({
         events: [
