@@ -9,10 +9,11 @@ import { CreateAccountDto } from './create-account.dto';
 import { CreateAssetProfileSplitDto } from './create-asset-profile-split.dto';
 import { CreateAssetProfileWithMarketDataDto } from './create-asset-profile-with-market-data.dto';
 import { CreateAssetProfileDto } from './create-asset-profile.dto';
+import { CreateGridBotSnapshotDto } from './create-grid-bot-snapshot.dto';
+import { CreateGridBotDto } from './create-grid-bot.dto';
 import { CreateOrderDto } from './create-order.dto';
 import { CreatePlatformDto } from './create-platform.dto';
 import { CreateTagDto } from './create-tag.dto';
-import { CreateGridBotDto } from './create-grid-bot.dto';
 import { CreateUserDto } from './create-user.dto';
 import { CreateWatchlistItemDto } from './create-watchlist-item.dto';
 import { DeleteOwnUserDto } from './delete-own-user.dto';
@@ -26,6 +27,7 @@ import { UpdateAccountDto } from './update-account.dto';
 import { UpdateAssetProfileDataDto } from './update-asset-profile-data.dto';
 import { UpdateAssetProfileDto } from './update-asset-profile.dto';
 import { UpdateBulkMarketDataDto } from './update-bulk-market-data.dto';
+import { UpdateGridBotSnapshotDto } from './update-grid-bot-snapshot.dto';
 import { UpdateGridBotDto } from './update-grid-bot.dto';
 import { UpdateMarketDataDto } from './update-market-data.dto';
 import { UpdateOrderDto } from './update-order.dto';
@@ -50,6 +52,7 @@ export {
   CreateOrderDto,
   CreatePlatformDto,
   CreateGridBotDto,
+  CreateGridBotSnapshotDto,
   CreateTagDto,
   CreateUserDto,
   CreateWatchlistItemDto,
@@ -65,6 +68,7 @@ export {
   UpdateAssetProfileDto,
   UpdateBulkMarketDataDto,
   UpdateGridBotDto,
+  UpdateGridBotSnapshotDto,
   UpdateMarketDataDto,
   UpdateOrderDto,
   UpdateOwnAccessTokenDto,

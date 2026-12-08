@@ -102,6 +102,62 @@ export function getDaysActive({
   return Math.max(0, (now.getTime() - startedAt.getTime()) / 86_400_000);
 }
 
+export interface GridBotSnapshotLike {
+  cumulativeGridProfit: number;
+  date: Date;
+  totalArbitrages: number;
+}
+
+export interface GridBotSnapshotPeriodDeltas {
+  deltaArbitrages: number | null;
+  deltaDays: number | null;
+  deltaGridProfit: number | null;
+  periodArbitragesPerDay: number | null;
+}
+
+/**
+ * Enriches snapshots with period deltas against the previous snapshot
+ * of the same bot (the reference tracker's snapshot-log behavior).
+ * The first snapshot has no predecessor, so its deltas stay null
+ * instead of being zero-filled. Period velocity (arbitrages per day
+ * of the period) is only defined for periods longer than zero days.
+ */
+export function getSnapshotsWithPeriodDeltas<T extends GridBotSnapshotLike>(
+  snapshots: T[]
+): (T & GridBotSnapshotPeriodDeltas)[] {
+  const sorted = [...snapshots].sort((a, b) => {
+    return a.date.getTime() - b.date.getTime();
+  });
+
+  return sorted.map((snapshot, index) => {
+    const previous = index > 0 ? sorted[index - 1] : null;
+
+    if (!previous) {
+      return {
+        ...snapshot,
+        deltaArbitrages: null,
+        deltaDays: null,
+        deltaGridProfit: null,
+        periodArbitragesPerDay: null
+      };
+    }
+
+    const deltaArbitrages = snapshot.totalArbitrages - previous.totalArbitrages;
+    const deltaDays =
+      (snapshot.date.getTime() - previous.date.getTime()) / 86_400_000;
+    const deltaGridProfit =
+      snapshot.cumulativeGridProfit - previous.cumulativeGridProfit;
+
+    return {
+      ...snapshot,
+      deltaArbitrages,
+      deltaDays,
+      deltaGridProfit,
+      periodArbitragesPerDay: deltaDays > 0 ? deltaArbitrages / deltaDays : null
+    };
+  });
+}
+
 export function getPeriodChangePercent({
   endPrice,
   startPrice
@@ -181,10 +237,8 @@ export function calculateRelativeStrengthIndex(
   for (let i = period + 1; i < values.length; i++) {
     const change = values[i] - values[i - 1];
 
-    averageGain =
-      (averageGain * (period - 1) + Math.max(0, change)) / period;
-    averageLoss =
-      (averageLoss * (period - 1) + Math.max(0, -change)) / period;
+    averageGain = (averageGain * (period - 1) + Math.max(0, change)) / period;
+    averageLoss = (averageLoss * (period - 1) + Math.max(0, -change)) / period;
 
     result[i] =
       averageLoss === 0 ? 100 : 100 - 100 / (1 + averageGain / averageLoss);
