@@ -166,6 +166,77 @@ model AuthDevice {
   @@index([userId])
 }
 
+model GridBot {
+  accountId        String?
+  baseSymbol       String
+  cashInvested     Float              @default(0)
+  createdAt        DateTime           @default(now())
+  feePerSidePct    Float              @default(0.1)
+  fills            GridBotTradeFill[]
+  gridCount        Int                @default(20)
+  id               String             @id @default(uuid())
+  lowerPrice       Float
+  name             String
+  pair             String
+  profitReleased   Float              @default(0)
+  quoteSymbol      String             @default("USDT")
+  reinvestedProfit Float              @default(0)
+  releaseProfit    Boolean            @default(false)
+  snapshots        GridBotSnapshot[]
+  spacing          GridBotSpacing     @default(GEOMETRIC)
+  startedAt        DateTime
+  status           String?
+  symbolProfileId  String?
+  updatedAt        DateTime           @updatedAt
+  upperPrice       Float
+  user             User               @relation(fields: [userId], onDelete: Cascade, references: [id])
+  userId           String
+  watchTriggerDown Float?
+
+  @@index([userId])
+}
+
+model GridBotSnapshot {
+  createdAt            DateTime @default(now())
+  cumulativeGridProfit Float
+  date                 DateTime
+  equityValue          Float?
+  gridBot              GridBot  @relation(fields: [gridBotId], onDelete: Cascade, references: [id])
+  gridBotId            String
+  id                   String   @id @default(uuid())
+  notes                String?
+  totalArbitrages      Int
+  truePnl              Float?
+  updatedAt            DateTime @updatedAt
+  userId               String
+
+  @@unique([gridBotId, date])
+  @@index([userId])
+  @@index([gridBotId, date])
+}
+
+model GridBotTradeFill {
+  createdAt DateTime @default(now())
+  dedupeKey String
+  fee       Float    @default(0)
+  feeAsset  String?
+  gridBot   GridBot? @relation(fields: [gridBotId], onDelete: SetNull, references: [id])
+  gridBotId String?
+  id        String   @id @default(uuid())
+  pair      String
+  price     Float
+  quantity  Float
+  side      String
+  total     Float
+  tradeType String?
+  tradedAt  DateTime
+  userId    String
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, tradedAt])
+  @@index([gridBotId])
+}
+
 model MarketData {
   createdAt        DateTime        @default(now())
   dataSource       DataSource
@@ -322,6 +393,7 @@ model User {
   authChallenge String?
   authDevices   AuthDevice[]
   createdAt     DateTime        @default(now())
+  gridBots      GridBot[]
   id            String          @id @default(uuid())
   provider      Provider        @default(ANONYMOUS)
   role          Role            @default(USER)
@@ -384,6 +456,11 @@ enum DataSource {
   MANUAL
   RAPID_API
   YAHOO
+}
+
+enum GridBotSpacing {
+  ARITHMETIC
+  GEOMETRIC
 }
 
 enum MarketDataState {
