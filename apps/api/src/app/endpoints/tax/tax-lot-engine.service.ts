@@ -466,6 +466,7 @@ export class TaxLotEngineService {
             fragmentId,
             holdingPeriodTackedDays: adjustment.holdingPeriodTackedDays,
             isPermanentLoss: adjustment.isPermanentLoss,
+            replacementAccountId: adjustment.replacementAccountId,
             replacementAccountIsRetirement:
               adjustment.replacementAccountIsRetirement,
             replacementLotId: adjustment.replacementLotId,

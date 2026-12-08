@@ -231,6 +231,7 @@ describe('TaxLotEngineService', () => {
     expect(createdWashAdjustments[0]).toMatchObject({
       basisAddedToReplacement: 0,
       isPermanentLoss: true,
+      replacementAccountId: 'ira-1',
       replacementAccountIsRetirement: true
     });
   });
