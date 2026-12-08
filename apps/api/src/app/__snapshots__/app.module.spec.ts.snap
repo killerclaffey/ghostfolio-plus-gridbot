@@ -952,6 +952,30 @@ exports[`AppModule should keep the security of each route 1`] = `
     "interceptors": [],
     "permission": "readTags",
   },
+  "GET /tax/dispositions": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /tax/lots": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /tax/summary": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "GET /tax/wash-sales": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
   "GET /user": {
     "allowDuringImpersonation": true,
     "guards": [
@@ -1430,6 +1454,32 @@ exports[`AppModule should keep the security of each route 1`] = `
     ],
     "interceptors": [],
   },
+  "POST /tax/import/staking": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [
+      "MixinInterceptor",
+    ],
+  },
+  "POST /tax/income-events": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "POST /tax/opening-lots": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
+  "POST /tax/recompute": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
   "POST /user": {
     "allowDuringImpersonation": true,
     "guards": [
@@ -1605,6 +1655,12 @@ exports[`AppModule should keep the security of each route 1`] = `
     ],
     "interceptors": [],
     "permission": "updateTag",
+  },
+  "PUT /tax/accounts/:id/flags": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
   },
   "PUT /user/setting": {
     "allowDuringImpersonation": true,

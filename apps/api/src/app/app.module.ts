@@ -54,6 +54,7 @@ import { ExchangeRatesModule } from './endpoints/exchange-rates/exchange-rates.m
 import { ExportModule } from './endpoints/export/export.module';
 import { HealthModule } from './endpoints/health/health.module';
 import { ImportModule } from './endpoints/import/import.module';
+import { TaxModule } from './endpoints/tax/tax.module';
 import { InfoModule } from './endpoints/info/info.module';
 import { LogoModule } from './endpoints/logo/logo.module';
 import { MarketDataModule } from './endpoints/market-data/market-data.module';
@@ -182,6 +183,7 @@ import { PortfolioModule } from './portfolio/portfolio.module';
       }
     }),
     GridBotsModule,
+    TaxModule,
     UsersModule,
     WatchlistModule
   ],
