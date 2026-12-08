@@ -111,3 +111,76 @@ export interface TaxRecomputeResponse {
   wouldBeWashSaleCount: number;
   year: number;
 }
+
+export interface TaxForm8949RowView {
+  adjustmentAmount: number;
+  adjustmentCodes: string;
+  basis: number;
+  category: string;
+  coverageAssumed: boolean;
+  dateAcquired: string;
+  dateSold: string;
+  description: string;
+  gainLoss: number;
+  isLongTerm: boolean;
+  proceeds: number;
+}
+
+export interface TaxForm8949CategoryView {
+  category: string;
+  description: string;
+  rows: TaxForm8949RowView[];
+  totals: {
+    adjustmentAmount: number;
+    basis: number;
+    count: number;
+    gainLoss: number;
+    proceeds: number;
+  };
+}
+
+export interface TaxScheduleDView {
+  carryforwardIn: { longTermLoss: number; shortTermLoss: number };
+  carryforwardOut: {
+    longTermLoss: number;
+    shortTermLoss: number;
+  } | null;
+  longTermFromForms: number;
+  lossDeductedThisYear: number | null;
+  netCapitalGainLoss: number;
+  netLongTerm: number;
+  netShortTerm: number;
+  rulesAvailable: boolean;
+  shortTermFromForms: number;
+}
+
+export interface TaxForm8949ReportResponse {
+  categories: TaxForm8949CategoryView[];
+  rulesAvailable: boolean;
+  rulesVersion: string | null;
+  scheduleD: TaxScheduleDView;
+  year: number;
+}
+
+export interface TaxIncomeEventView {
+  accountId: string | null;
+  assetKey: string;
+  fmvPerUnit: number | null;
+  fmvTotal: number | null;
+  kind: string;
+  occurredAt: string;
+  quantity: number;
+}
+
+export interface TaxIncomeReportResponse {
+  events: TaxIncomeEventView[];
+  totals: {
+    airdrop: number;
+    dividends: number;
+    interest: number;
+    mining: number;
+    staking: number;
+  };
+  unpricedEventCount: number;
+  year: number;
+}
