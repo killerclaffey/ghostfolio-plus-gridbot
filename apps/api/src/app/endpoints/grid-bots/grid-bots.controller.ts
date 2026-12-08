@@ -12,6 +12,7 @@ import {
   GridBotsResponse,
   GridBotSnapshotsResponse,
   GridBotsSummaryResponse,
+  GridBotsTrendsResponse,
   PionexImportResponse
 } from '@ghostfolio/common/interfaces';
 import type { RequestWithUser } from '@ghostfolio/common/types';
@@ -99,6 +100,14 @@ export class GridBotsController {
   @UseGuards(AuthGuard('jwt'))
   public async getSummary(): Promise<GridBotsSummaryResponse> {
     return this.gridBotsService.getSummary({
+      userId: this.request.user.id
+    });
+  }
+
+  @Get('trends')
+  @UseGuards(AuthGuard('jwt'))
+  public async getTrends(): Promise<GridBotsTrendsResponse> {
+    return this.gridBotsService.getTrends({
       userId: this.request.user.id
     });
   }

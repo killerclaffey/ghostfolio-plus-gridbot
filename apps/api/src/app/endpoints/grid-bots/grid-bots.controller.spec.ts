@@ -29,6 +29,7 @@ describe('GridBotsController', () => {
     getGridBots: jest.Mock;
     getSnapshots: jest.Mock;
     getSummary: jest.Mock;
+    getTrends: jest.Mock;
     updateGridBot: jest.Mock;
     updateSnapshot: jest.Mock;
   };
@@ -47,6 +48,7 @@ describe('GridBotsController', () => {
       getGridBots: jest.fn(),
       getSnapshots: jest.fn(),
       getSummary: jest.fn(),
+      getTrends: jest.fn(),
       updateGridBot: jest.fn(),
       updateSnapshot: jest.fn()
     };
@@ -239,6 +241,19 @@ describe('GridBotsController', () => {
         userId: 'user-1'
       });
       expect(gridBotLegacyService.exportJson).toHaveBeenCalledWith({
+        userId: 'user-1'
+      });
+    });
+  });
+
+  describe('getTrends', () => {
+    it('returns the trends of the user of the request', async () => {
+      gridBotsService.getTrends.mockResolvedValue({ bots: [] });
+
+      await expect(gridBotsController.getTrends()).resolves.toEqual({
+        bots: []
+      });
+      expect(gridBotsService.getTrends).toHaveBeenCalledWith({
         userId: 'user-1'
       });
     });

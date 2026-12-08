@@ -7,6 +7,7 @@ import {
 } from '@ghostfolio/common/dtos';
 import {
   getDaysActive,
+  getMonthlyFillAggregates,
   getNetGridStepPercent,
   getSnapshotsWithPeriodDeltas
 } from '@ghostfolio/common/grid-bot-helper';
@@ -14,7 +15,9 @@ import {
   GridBotFillsResponse,
   GridBotItem,
   GridBotSnapshotWithDeltas,
-  GridBotsSummaryResponse
+  GridBotsSummaryResponse,
+  GridBotsTrendsResponse,
+  GridBotTrendsBot
 } from '@ghostfolio/common/interfaces';
 
 import {
@@ -365,6 +368,76 @@ export class GridBotsService {
       totalProfitReleased,
       totalReinvestedProfit
     };
+  }
+
+  public async getTrends({
+    userId
+  }: {
+    userId: string;
+  }): Promise<GridBotsTrendsResponse> {
+    const [gridBots, fills] = await Promise.all([
+      this.prismaService.gridBot.findMany({
+        include: {
+          snapshots: {
+            orderBy: { date: 'asc' }
+          }
+        },
+        orderBy: { createdAt: 'asc' },
+        where: { userId }
+      }),
+      this.prismaService.gridBotTradeFill.findMany({
+        orderBy: { tradedAt: 'asc' },
+        select: {
+          fee: true,
+          feeAsset: true,
+          gridBotId: true,
+          tradedAt: true
+        },
+        where: { userId }
+      })
+    ]);
+
+    const fillsByGridBotId = new Map<
+      string | null,
+      { fee: number; feeAsset: string | null; tradedAt: Date }[]
+    >();
+
+    for (const fill of fills) {
+      const group = fillsByGridBotId.get(fill.gridBotId) ?? [];
+
+      group.push(fill);
+      fillsByGridBotId.set(fill.gridBotId, group);
+    }
+
+    const bots: GridBotTrendsBot[] = gridBots.map(
+      ({ snapshots, ...gridBot }) => {
+        return {
+          gridBotId: gridBot.id,
+          monthlyFills: getMonthlyFillAggregates(
+            fillsByGridBotId.get(gridBot.id) ?? []
+          ),
+          name: gridBot.name,
+          pair: gridBot.pair,
+          snapshots: getSnapshotsWithPeriodDeltas(snapshots)
+        };
+      }
+    );
+
+    // Fills that are not matched to a bot are reported as their own
+    // group instead of being silently dropped from the trends
+    const unassignedFills = fillsByGridBotId.get(null) ?? [];
+
+    if (unassignedFills.length > 0) {
+      bots.push({
+        gridBotId: null,
+        monthlyFills: getMonthlyFillAggregates(unassignedFills),
+        name: 'Unassigned fills',
+        pair: null,
+        snapshots: []
+      });
+    }
+
+    return { bots };
   }
 
   public async updateGridBot({
