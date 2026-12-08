@@ -47,7 +47,7 @@ export class BinanceKlinesService {
       return allBaseUrls.indexOf(baseUrl) === index;
     });
 
-    let lastError: Error;
+    let lastError = new Error(`Failed to fetch klines for ${symbol}`);
 
     for (const baseUrl of baseUrls) {
       try {
