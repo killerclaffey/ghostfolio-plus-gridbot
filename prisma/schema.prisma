@@ -517,6 +517,7 @@ model TaxWashSaleAdjustment {
   holdingPeriodTackedDays        Int               @default(0)
   id                             String            @id @default(uuid())
   isPermanentLoss                Boolean           @default(false)
+  replacementAccountId           String?
   replacementAccountIsRetirement Boolean           @default(false)
   replacementLot                 TaxLot            @relation("washReplacementLot", fields: [replacementLotId], onDelete: Cascade, references: [id])
   replacementLotId               String
