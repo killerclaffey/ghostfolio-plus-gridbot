@@ -65,6 +65,29 @@ export interface GridBotFillsResponse {
   total: number;
 }
 
+export interface GridBotMonthlyFeeTotal {
+  feeAsset: string | null;
+  totalFees: number;
+}
+
+export interface GridBotMonthlyFillAggregate {
+  fees: GridBotMonthlyFeeTotal[];
+  fills: number;
+  month: string;
+}
+
+export interface GridBotTrendsBot {
+  gridBotId: string | null;
+  monthlyFills: GridBotMonthlyFillAggregate[];
+  name: string;
+  pair: string | null;
+  snapshots: GridBotSnapshotWithDeltas[];
+}
+
+export interface GridBotsTrendsResponse {
+  bots: GridBotTrendsBot[];
+}
+
 export interface PionexImportFileInfo {
   aggregated: boolean;
   fileName: string;

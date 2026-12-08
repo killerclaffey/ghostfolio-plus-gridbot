@@ -3,14 +3,23 @@ import {
   calculateBollingerBands,
   calculateExponentialMovingAverage,
   calculateRelativeStrengthIndex,
+  getCarriedForwardSnapshotValues,
+  getCombinedSnapshotSeries,
   getDaysActive,
   getDownBufferPercent,
   getGeometricGridLevels,
   getGridStepPercent,
+  getMonthlyFeesByAsset,
+  getMonthlyFillAggregates,
   getNetGridStepPercent,
   getPeriodChangePercent,
+  getPeriodVelocitiesAtDates,
   getRangePositionPercent,
-  getSnapshotsWithPeriodDeltas
+  getSnapshotsWithPeriodDeltas,
+  getUnionSnapshotDates,
+  getUtcMonthKey,
+  GridBotFillLike,
+  GridBotSnapshotSeriesLike
 } from './grid-bot-helper';
 import { GridBotCandle } from './interfaces';
 
@@ -616,6 +625,250 @@ describe('grid-bot-helper', () => {
       expect(second.deltaArbitrages).toBe(-5);
       expect(second.deltaGridProfit).toBe(-10);
       expect(second.periodArbitragesPerDay).toBe(-0.5);
+    });
+  });
+
+  describe('getUtcMonthKey', () => {
+    it('buckets by UTC month, including near month boundaries', () => {
+      expect(getUtcMonthKey(new Date('2026-01-01T00:30:00.000Z'))).toBe(
+        '2026-01'
+      );
+      expect(getUtcMonthKey(new Date('2026-01-31T23:59:59.000Z'))).toBe(
+        '2026-01'
+      );
+      expect(getUtcMonthKey(new Date('2026-02-01T00:00:00.000Z'))).toBe(
+        '2026-02'
+      );
+      expect(getUtcMonthKey(new Date('2026-12-31T23:59:59.000Z'))).toBe(
+        '2026-12'
+      );
+    });
+  });
+
+  describe('getMonthlyFillAggregates', () => {
+    const fill = ({
+      fee = 0.1,
+      feeAsset = 'USDT',
+      tradedAt
+    }: {
+      fee?: number;
+      feeAsset?: string | null;
+      tradedAt: string;
+    }): GridBotFillLike => {
+      return { fee, feeAsset, tradedAt: new Date(tradedAt) };
+    };
+
+    it('returns an empty array when there are no fills', () => {
+      expect(getMonthlyFillAggregates([])).toEqual([]);
+    });
+
+    it('counts fills per UTC month and sorts months ascending', () => {
+      const aggregates = getMonthlyFillAggregates([
+        fill({ tradedAt: '2026-03-02T10:00:00.000Z' }),
+        fill({ tradedAt: '2026-01-15T10:00:00.000Z' }),
+        fill({ tradedAt: '2026-01-20T10:00:00.000Z' }),
+        fill({ tradedAt: '2026-01-31T23:30:00.000Z' })
+      ]);
+
+      expect(aggregates.map(({ fills, month }) => [month, fills])).toEqual([
+        ['2026-01', 3],
+        ['2026-03', 1]
+      ]);
+    });
+
+    it('does not invent months without fills', () => {
+      const aggregates = getMonthlyFillAggregates([
+        fill({ tradedAt: '2026-01-15T10:00:00.000Z' }),
+        fill({ tradedAt: '2026-04-15T10:00:00.000Z' })
+      ]);
+
+      expect(aggregates.map(({ month }) => month)).toEqual([
+        '2026-01',
+        '2026-04'
+      ]);
+    });
+
+    it('groups fees by asset and never sums across assets', () => {
+      const aggregates = getMonthlyFillAggregates([
+        fill({ fee: 1.5, feeAsset: 'USDT', tradedAt: '2026-01-05T00:00:00.000Z' }),
+        fill({ fee: 2.5, feeAsset: 'USDT', tradedAt: '2026-01-06T00:00:00.000Z' }),
+        fill({ fee: 0.25, feeAsset: 'SOL', tradedAt: '2026-01-06T00:00:00.000Z' }),
+        fill({ fee: 3, feeAsset: null, tradedAt: '2026-01-07T00:00:00.000Z' })
+      ]);
+
+      expect(aggregates).toEqual([
+        {
+          fees: [
+            { feeAsset: null, totalFees: 3 },
+            { feeAsset: 'SOL', totalFees: 0.25 },
+            { feeAsset: 'USDT', totalFees: 4 }
+          ],
+          fills: 4,
+          month: '2026-01'
+        }
+      ]);
+    });
+  });
+
+  describe('getMonthlyFeesByAsset', () => {
+    it('aligns per-asset fees over the union of months with null gaps', () => {
+      const result = getMonthlyFeesByAsset([
+        getMonthlyFillAggregates([
+          { fee: 1, feeAsset: 'USDT', tradedAt: new Date('2026-01-05T00:00:00.000Z') },
+          { fee: 2, feeAsset: 'USDT', tradedAt: new Date('2026-03-05T00:00:00.000Z') },
+          { fee: 0.5, feeAsset: 'SOL', tradedAt: new Date('2026-03-05T00:00:00.000Z') }
+        ]),
+        getMonthlyFillAggregates([
+          { fee: 4, feeAsset: 'USDT', tradedAt: new Date('2026-02-05T00:00:00.000Z') }
+        ])
+      ]);
+
+      expect(result).toEqual([
+        {
+          feeAsset: 'SOL',
+          months: ['2026-01', '2026-02', '2026-03'],
+          totalFees: [null, null, 0.5]
+        },
+        {
+          feeAsset: 'USDT',
+          months: ['2026-01', '2026-02', '2026-03'],
+          totalFees: [1, 4, 2]
+        }
+      ]);
+    });
+
+    it('returns an empty array when no group has fills', () => {
+      expect(getMonthlyFeesByAsset([[], []])).toEqual([]);
+    });
+  });
+
+  describe('snapshot series alignment', () => {
+    const seriesSnapshot = ({
+      cumulativeGridProfit,
+      date,
+      equityValue = null,
+      truePnl = null
+    }: {
+      cumulativeGridProfit: number;
+      date: string;
+      equityValue?: number | null;
+      truePnl?: number | null;
+    }): GridBotSnapshotSeriesLike => {
+      return {
+        cumulativeGridProfit,
+        date: new Date(date),
+        equityValue,
+        truePnl
+      };
+    };
+
+    const botA = [
+      seriesSnapshot({
+        cumulativeGridProfit: 10,
+        date: '2026-01-01T00:00:00.000Z',
+        equityValue: 1000,
+        truePnl: -100
+      }),
+      seriesSnapshot({
+        cumulativeGridProfit: 25,
+        date: '2026-03-01T00:00:00.000Z',
+        equityValue: 1100,
+        truePnl: -60
+      })
+    ];
+
+    const botB = [
+      seriesSnapshot({
+        cumulativeGridProfit: 5,
+        date: '2026-02-01T00:00:00.000Z'
+      }),
+      seriesSnapshot({
+        cumulativeGridProfit: 9,
+        date: '2026-03-01T00:00:00.000Z',
+        equityValue: 500,
+        truePnl: 20
+      })
+    ];
+
+    it('computes the union of snapshot dates across bots', () => {
+      expect(
+        getUnionSnapshotDates([botA, botB]).map((date) => {
+          return date.toISOString();
+        })
+      ).toEqual([
+        '2026-01-01T00:00:00.000Z',
+        '2026-02-01T00:00:00.000Z',
+        '2026-03-01T00:00:00.000Z'
+      ]);
+    });
+
+    it('carries the last reported value forward and starts with null', () => {
+      const dates = getUnionSnapshotDates([botA, botB]);
+
+      expect(
+        getCarriedForwardSnapshotValues({
+          dates,
+          select: ({ cumulativeGridProfit }) => cumulativeGridProfit,
+          snapshots: botB
+        })
+      ).toEqual([null, 5, 9]);
+
+      // Bot B reports equity only in March: January and February
+      // stay null instead of showing a fabricated zero
+      expect(
+        getCarriedForwardSnapshotValues({
+          dates,
+          select: ({ equityValue }) => equityValue,
+          snapshots: botB
+        })
+      ).toEqual([null, null, 500]);
+    });
+
+    it('combines cumulative profit with carry-forward per bot', () => {
+      const combined = getCombinedSnapshotSeries([botA, botB]);
+
+      expect(
+        combined.map(({ cumulativeGridProfit, date }) => {
+          return [date.toISOString(), cumulativeGridProfit];
+        })
+      ).toEqual([
+        ['2026-01-01T00:00:00.000Z', 10],
+        ['2026-02-01T00:00:00.000Z', 15],
+        ['2026-03-01T00:00:00.000Z', 34]
+      ]);
+    });
+
+    it('keeps combined equity and true PnL null until a bot reports them', () => {
+      const combined = getCombinedSnapshotSeries([botA, botB]);
+
+      expect(combined.map(({ equityValue }) => equityValue)).toEqual([
+        1000, 1000, 1600
+      ]);
+      expect(combined.map(({ truePnl }) => truePnl)).toEqual([
+        -100, -100, -40
+      ]);
+
+      const withoutEquity = getCombinedSnapshotSeries([
+        [seriesSnapshot({ cumulativeGridProfit: 3, date: '2026-01-01T00:00:00.000Z' })]
+      ]);
+
+      expect(withoutEquity[0].equityValue).toBeNull();
+      expect(withoutEquity[0].truePnl).toBeNull();
+      expect(withoutEquity[0].cumulativeGridProfit).toBe(3);
+    });
+
+    it('aligns period velocities to the bot’s own check-in dates only', () => {
+      const dates = getUnionSnapshotDates([botA, botB]);
+
+      expect(
+        getPeriodVelocitiesAtDates({
+          dates,
+          snapshots: [
+            { date: new Date('2026-01-01T00:00:00.000Z'), periodArbitragesPerDay: null },
+            { date: new Date('2026-03-01T00:00:00.000Z'), periodArbitragesPerDay: 2.5 }
+          ]
+        })
+      ).toEqual([null, null, 2.5]);
     });
   });
 });
