@@ -19,6 +19,7 @@ import type { FilterGroup } from './filter-group.interface';
 import type { Filter } from './filter.interface';
 import type { FireCalculationCompleteEvent } from './fire-calculation-complete-event.interface';
 import type { FireWealth } from './fire-wealth.interface';
+import type { GridBotCandle } from './grid-bot-candle.interface';
 import type { HistoricalDataItem } from './historical-data-item.interface';
 import type { HoldingWithParents } from './holding-with-parents.interface';
 import type { Holding } from './holding.interface';
@@ -97,6 +98,13 @@ import type { PublicPortfolioResponse } from './responses/public-portfolio-respo
 import type { QuotesResponse } from './responses/quotes-response.interface';
 import type { RedeemCouponResponse } from './responses/redeem-coupon-response.interface';
 import type { SymbolResponse } from './responses/symbol-response.interface';
+import type {
+  GridBotCandlesResponse,
+  GridBotItem,
+  GridBotsResponse,
+  GridBotsSummaryResponse,
+  GridBotSummaryItem
+} from './responses/grid-bots-response.interface';
 import type { WatchlistResponse } from './responses/watchlist-response.interface';
 import type { RuleSettings } from './rule-settings.interface';
 import type { ScraperConfiguration } from './scraper-configuration.interface';
@@ -172,6 +180,12 @@ export {
   FilterGroup,
   FireCalculationCompleteEvent,
   FireWealth,
+  GridBotCandle,
+  GridBotCandlesResponse,
+  GridBotItem,
+  GridBotsResponse,
+  GridBotsSummaryResponse,
+  GridBotSummaryItem,
   HistoricalDataItem,
   HistoricalResponse,
   Holding,
