@@ -148,8 +148,17 @@ export class GfAccountDialogHostComponent implements OnDestroy, OnInit {
               return;
             }
 
-            const { balance, comment, currency, id, name, platformId, tags } =
-              account;
+            const {
+              balance,
+              comment,
+              currency,
+              id,
+              isRetirement,
+              name,
+              platformId,
+              tags,
+              taxAccountKind
+            } = account;
 
             this.openCreateOrUpdateAccountDialog({
               user,
@@ -158,9 +167,11 @@ export class GfAccountDialogHostComponent implements OnDestroy, OnInit {
                 comment,
                 currency,
                 id,
+                isRetirement,
                 name,
                 platformId,
-                tags
+                tags,
+                taxAccountKind
               },
               isUpdate: true
             });
@@ -184,9 +195,11 @@ export class GfAccountDialogHostComponent implements OnDestroy, OnInit {
               comment: null,
               currency: user?.settings?.baseCurrency ?? null,
               id: null,
+              isRetirement: false,
               name: null,
               platformId: null,
-              tags: []
+              tags: [],
+              taxAccountKind: null
             },
             isUpdate: false
           });

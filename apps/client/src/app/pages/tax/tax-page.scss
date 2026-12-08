@@ -1,0 +1,157 @@
+.tax-page {
+  font-size: 16px;
+  line-height: 1.5;
+
+  .page-header {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    justify-content: space-between;
+  }
+
+  .page-actions {
+    display: flex;
+    gap: 0.5rem;
+
+    button {
+      min-height: 44px;
+    }
+  }
+
+  .disclaimer {
+    border: 2px solid currentColor;
+    border-radius: 0.5rem;
+    margin: 1rem 0;
+    padding: 1rem;
+  }
+
+  .small {
+    font-size: 13px;
+  }
+
+  .error {
+    border: 2px solid currentColor;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    padding: 0.75rem 1rem;
+  }
+
+  .notice {
+    border: 2px dashed currentColor;
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .card {
+    border: 1px solid var(--hatch-widget-border, #888);
+    border-radius: 0.5rem;
+    margin: 1rem 0;
+    padding: 1rem;
+  }
+
+  .kpi-strip {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    margin: 1rem 0;
+  }
+
+  .kpi-card {
+    border: 1px solid var(--hatch-widget-border, #888);
+    border-radius: 0.5rem;
+    padding: 1rem;
+  }
+
+  .kpi-label {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .kpi-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-top: 0.25rem;
+  }
+
+  .kpi-sub {
+    font-size: 13px;
+    margin-top: 0.25rem;
+  }
+
+  .data-table {
+    border-collapse: collapse;
+    width: 100%;
+
+    th,
+    td {
+      border-bottom: 1px solid var(--hatch-widget-border, #888);
+      padding: 0.5rem;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .num {
+      text-align: right;
+    }
+
+    .total-row {
+      font-weight: 700;
+    }
+
+    button {
+      min-height: 44px;
+    }
+  }
+
+  .badge {
+    border: 2px solid currentColor;
+    border-radius: 0.25rem;
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 700;
+    margin-right: 0.5rem;
+    padding: 0.1rem 0.4rem;
+  }
+
+  .badge-permanent {
+    border-style: double;
+    border-width: 4px;
+  }
+
+  .form-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+
+  .checkbox-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    margin: 0.5rem 0 1rem;
+  }
+
+  .account-row {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 0.5rem 0;
+
+    .account-name {
+      font-weight: 600;
+      min-width: 10rem;
+    }
+
+    button {
+      min-height: 44px;
+    }
+  }
+
+  .election-row {
+    margin: 0.25rem 0;
+  }
+}
