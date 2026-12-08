@@ -176,15 +176,18 @@ export function buildForm8949Report({
   dispositions: TaxReportDispositionInput[];
   year: number;
 }): TaxForm8949ReportData {
-  const groups = new Map<Form8949Category, TaxForm8949CategoryGroup>();
+  const groups = {} as Record<
+    Form8949Category,
+    TaxForm8949CategoryGroup
+  >;
 
   for (const category of FORM_8949_CATEGORIES) {
-    groups.set(category, {
+    groups[category] = {
       category,
       description: FORM_8949_CATEGORY_DESCRIPTIONS[category],
       rows: [],
       totals: emptyTotals()
-    });
+    };
   }
 
   const sorted = [...dispositions].sort((a, b) => {
@@ -226,7 +229,7 @@ export function buildForm8949Report({
         proceeds
       };
 
-      const group = groups.get(category);
+      const group = groups[category];
       group.rows.push(row);
       group.totals.adjustmentAmount = roundToCents(
         group.totals.adjustmentAmount + adjustmentAmount
@@ -243,13 +246,13 @@ export function buildForm8949Report({
   }
 
   const categories = FORM_8949_CATEGORIES.map((category) => {
-    return groups.get(category);
+    return groups[category];
   });
 
   const sumGainLoss = (cats: Form8949Category[]) => {
     return roundToCents(
       cats.reduce((sum, category) => {
-        return sum + groups.get(category).totals.gainLoss;
+        return sum + groups[category].totals.gainLoss;
       }, 0)
     );
   };
