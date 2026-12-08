@@ -269,7 +269,7 @@ export class GfGridBotChartComponent
           content: 'BUY ZONE (below price)',
           display: true,
           font: { size: 13, weight: 'bold' },
-          position: { x: 'start', y: 'end' }
+          position: { x: 'end', y: 'start' }
         },
         type: 'box',
         xMax: labels.at(-1),
@@ -386,10 +386,10 @@ export class GfGridBotChartComponent
         maintainAspectRatio: false,
         plugins: {
           annotation: { annotations },
-          legend: {
-            labels: { font: { size: 13 } },
-            position: 'bottom'
-          },
+          // No color-keyed legend: every series is identified by its
+          // labeled toggle (with dash pattern) and by direct labels on
+          // the chart itself
+          legend: { display: false },
           tooltip: { enabled: true }
         },
         scales: {
