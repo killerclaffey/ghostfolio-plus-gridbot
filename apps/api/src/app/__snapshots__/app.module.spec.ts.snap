@@ -685,6 +685,12 @@ exports[`AppModule should keep the security of each route 1`] = `
     ],
     "interceptors": [],
   },
+  "GET /grid-bots/trends": {
+    "guards": [
+      "AuthGuard('jwt')",
+    ],
+    "interceptors": [],
+  },
   "GET /health": {
     "guards": [],
     "interceptors": [],
